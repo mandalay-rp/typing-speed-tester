@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.python-version.bak
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+build/
+dist/
+*.whl
+*.tar.gz
+
+# Environment and editors
+.env
+.DS_Store
+.idea/
+.vscode/
+
+# misc
+tags

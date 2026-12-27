@@ -1,0 +1,623 @@
+"""Tests for text sources, extraction, normalization, and target slicing."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+
+import httpx
+import pytest
+
+from typspeed.texts import (
+    MAX_TARGET_CHARS,
+    POOL_MAX_CHARS,
+    USER_AGENT,
+    SourceError,
+    TextDocument,
+    clean_wikipedia_extract,
+    extract_text_from_html,
+    fetch_url_text,
+    fetch_wikipedia_text,
+    normalize_text,
+    required_chars,
+    select_target,
+    truncate_at_word,
+    validate_url,
+)
+
+
+def make_client(
+    handler: Callable[[httpx.Request], httpx.Response],
+) -> httpx.Client:
+    return httpx.Client(
+        transport=httpx.MockTransport(handler),
+        follow_redirects=True,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Validation, normalization, slicing
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("https://example.com/article", "https://example.com/article"),
+        (" http://example.com/a?b=1 ", "http://example.com/a?b=1"),
+        ("HTTPS://EXAMPLE.COM", "HTTPS://EXAMPLE.COM"),
+    ],
+)
+def test_validate_url_accepts_http_urls(raw: str, expected: str) -> None:
+    assert validate_url(raw) == expected
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "",
+        "   ",
+        "example.com",
+        "ftp://example.com/text",
+        "javascript:alert(1)",
+        "file:///etc/passwd",
+        "http://",
+        "https:///path",
+        "https://example.com/has space",
+    ],
+)
+def test_validate_url_rejects_invalid_urls(raw: str) -> None:
+    with pytest.raises(SourceError):
+        validate_url(raw)
+
+
+def test_normalize_text_collapses_whitespace_and_removes_invisible_chars() -> None:
+    raw = "  Привет\u00a0\u00a0мир!\n\nЭто\tтест\u200b\u00ad  "
+    assert normalize_text(raw) == "Привет мир! Это тест"
+    assert normalize_text("a\x00b\x07c") == "abc"
+    assert normalize_text("") == ""
+    assert normalize_text(" \n\t\u00a0 ") == ""
+
+
+def test_normalize_text_applies_nfc() -> None:
+    decomposed = "и\u0306"
+    assert decomposed != "й"
+    assert normalize_text(decomposed) == "й"
+
+
+@pytest.mark.parametrize(
+    ("duration", "expected"),
+    [(30, 450), (60, 900), (90, 1350), (300, 4500), (600, MAX_TARGET_CHARS)],
+)
+def test_required_chars(duration: int, expected: int) -> None:
+    assert required_chars(duration) == expected
+
+
+def test_required_chars_rejects_invalid_duration() -> None:
+    with pytest.raises(ValueError):
+        required_chars(45)
+
+
+def test_truncate_at_word_prefers_word_boundaries() -> None:
+    text = "abc def ghi"
+    assert truncate_at_word(text, 100) == text
+    assert truncate_at_word(text, 8) == "abc def"
+    assert truncate_at_word(text, 7) == "abc def"
+    assert truncate_at_word(text, 6) == "abc"
+    assert truncate_at_word(text, 5) == "abc"
+    assert truncate_at_word("abcdefghij", 5) == "abcde"
+    assert truncate_at_word(text, 0) == ""
+    assert truncate_at_word("", 5) == ""
+
+
+def test_select_target_uses_word_boundary_and_respects_duration() -> None:
+    source = ("Слово " * 3000).strip()
+    target = select_target(source, 30)
+    assert target
+    assert len(target) <= required_chars(30)
+    assert source.startswith(target)
+    assert source[len(target)] == " "
+    assert not target.endswith("Слов")
+
+    short = select_target("  Короткий\u00a0текст  ", 60)
+    assert short == "Короткий текст"
+
+
+def test_select_target_for_ten_minutes() -> None:
+    source = ("Длинный текст для проверки запаса. " * 500).strip()
+    target = select_target(source, 600)
+    assert len(target) <= MAX_TARGET_CHARS
+    assert len(target) > 8000
+    assert source.startswith(target)
+    assert source[len(target)] == " "
+
+
+# ---------------------------------------------------------------------------
+# HTML extraction
+# ---------------------------------------------------------------------------
+
+
+def test_extract_text_from_html_prefers_article_and_removes_chrome() -> None:
+    html = """
+    <html>
+      <head><title>Заголовок страницы</title><style>.x { color: red; }</style></head>
+      <body>
+        <header>Шапка сайта</header>
+        <nav>Навигация</nav>
+        <main>
+          <article>
+            <h1>Заголовок</h1>
+            <p>Первый абзац текста.</p>
+            <p>Второй абзац с <sup class="reference">[1]</sup>ссылкой.</p>
+            <script>alert("x")</script>
+            <table><tr><td>Таблица</td></tr></table>
+            <form>Поиск</form>
+            <button>Кнопка</button>
+          </article>
+        </main>
+        <aside>Реклама</aside>
+        <footer>Подвал</footer>
+      </body>
+    </html>
+    """
+    assert extract_text_from_html(html) == (
+        "Заголовок Первый абзац текста. Второй абзац с ссылкой."
+    )
+
+
+def test_extract_text_from_html_cleans_wikipedia_like_markup() -> None:
+    html = """
+    <html><body>
+      <div id="content">
+        <h1>Заголовок</h1>
+        <div class="mw-parser-output">
+          <p>Первый абзац.</p>
+          <div class="mw-editsection">править</div>
+          <table class="infobox"><tr><td>Инфобокс</td></tr></table>
+          <p>Второй абзац с <sup class="reference">[1]</sup>сноской.</p>
+          <ol class="references"><li>Источник</li></ol>
+          <div class="navbox">Навигация</div>
+        </div>
+      </div>
+    </body></html>
+    """
+    assert extract_text_from_html(html) == "Заголовок Первый абзац. Второй абзац с сноской."
+
+
+def test_extract_text_from_html_falls_back_to_body() -> None:
+    html = """
+    <html><body>
+      <div><p>Простой текст без семантических тегов, но его достаточно для извлечения.</p></div>
+    </body></html>
+    """
+    assert extract_text_from_html(html) == (
+        "Простой текст без семантических тегов, но его достаточно для извлечения."
+    )
+
+
+def test_clean_wikipedia_extract_removes_headings_and_stress_marks() -> None:
+    raw = (
+        "Бесчи́нье — деревня в районе.\n"
+        "== История ==\n"
+        "Село основано в 1783 году.\n"
+        "=== География ===\n"
+        "Рядом протекает река.\n"
+        "== См. также ==\n"
+    )
+    assert clean_wikipedia_extract(raw) == (
+        "Бесчинье — деревня в районе. Село основано в 1783 году. Рядом протекает река."
+    )
+    assert clean_wikipedia_extract("  == Только заголовок ==  ") == ""
+    assert clean_wikipedia_extract("") == ""
+
+
+def test_extract_text_from_html_returns_empty_for_empty_page() -> None:
+    assert extract_text_from_html("") == ""
+    assert extract_text_from_html("<html><body><script>alert(1)</script></body></html>") == ""
+
+
+# ---------------------------------------------------------------------------
+# Custom URL loading
+# ---------------------------------------------------------------------------
+
+
+def test_fetch_url_text_plain_text() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(
+            200,
+            content="  Привет\nмир  ".encode(),
+            headers={"Content-Type": "text/plain; charset=utf-8"},
+        )
+
+    with make_client(handler) as client:
+        document = fetch_url_text("https://example.com/text.txt", client=client)
+
+    assert document == TextDocument(
+        text="Привет мир",
+        title="example.com",
+        source_url="https://example.com/text.txt",
+    )
+    assert len(requests) == 1
+    assert requests[0].headers["user-agent"] == USER_AGENT
+    assert "text/html" in requests[0].headers["accept"]
+
+
+def test_fetch_url_text_html_article() -> None:
+    html = """
+    <html><body>
+      <nav>Меню</nav>
+      <article>
+        <h1>Статья</h1>
+        <p>Достаточно длинный текст статьи, чтобы он был выбран как основной контент страницы.</p>
+      </article>
+      <footer>Подвал</footer>
+    </body></html>
+    """
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=html.encode("utf-8"),
+            headers={"Content-Type": "text/html; charset=utf-8"},
+        )
+
+    with make_client(handler) as client:
+        document = fetch_url_text("https://example.org/news/page", client=client)
+
+    assert document.text == (
+        "Статья Достаточно длинный текст статьи, чтобы он был выбран как основной контент страницы."
+    )
+    assert document.title == "example.org"
+    assert document.source_url == "https://example.org/news/page"
+
+
+def test_fetch_url_text_detects_meta_charset() -> None:
+    html = (
+        '<html><head><meta charset="windows-1251"></head><body><article>'
+        "<p>Это русский текст в кодировке Windows-1251, достаточно длинный для проверки.</p>"
+        "</article></body></html>"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=html.encode("cp1251"),
+            headers={"Content-Type": "text/html"},
+        )
+
+    with make_client(handler) as client:
+        document = fetch_url_text("https://example.ru/article", client=client)
+
+    assert "русский текст в кодировке Windows-1251" in document.text
+
+
+def test_fetch_url_text_without_content_type_detects_html() -> None:
+    html = (
+        "<!doctype html><html><body><article><p>"
+        "Текст без заголовка Content-Type, но с явным HTML-документом и достаточной длиной."
+        "</p></article></body></html>"
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=html.encode("utf-8"))
+
+    with make_client(handler) as client:
+        document = fetch_url_text("https://example.com/page", client=client)
+
+    assert document.text.startswith("Текст без заголовка Content-Type")
+
+
+def test_fetch_url_text_follows_redirects_and_uses_final_url() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/start":
+            return httpx.Response(302, headers={"Location": "https://example.com/final"})
+        return httpx.Response(
+            200,
+            content=b"Final text content.",
+            headers={"Content-Type": "text/plain"},
+        )
+
+    with make_client(handler) as client:
+        document = fetch_url_text("https://example.com/start", client=client)
+
+    assert document.text == "Final text content."
+    assert document.source_url == "https://example.com/final"
+
+
+def test_fetch_url_text_does_not_close_injected_client() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"text", headers={"Content-Type": "text/plain"})
+
+    with make_client(handler) as client:
+        fetch_url_text("https://example.com/text", client=client)
+        assert client.is_closed is False
+
+
+def test_fetch_url_text_truncates_long_pool() -> None:
+    long_text = ("слово " * 5000).strip()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, content=long_text.encode(), headers={"Content-Type": "text/plain"}
+        )
+
+    with make_client(handler) as client:
+        document = fetch_url_text("https://example.com/long.txt", client=client)
+
+    assert len(document.text) <= POOL_MAX_CHARS
+    assert len(document.text) > POOL_MAX_CHARS - 10
+    assert not document.text.endswith("сло")
+
+
+def test_fetch_url_text_http_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, content=b"not found", headers={"Content-Type": "text/plain"})
+
+    with make_client(handler) as client, pytest.raises(SourceError, match="404"):
+        fetch_url_text("https://example.com/missing", client=client)
+
+
+def test_fetch_url_text_rejects_unsupported_content_type() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b'{"text": "hello"}',
+            headers={"Content-Type": "application/json"},
+        )
+
+    with make_client(handler) as client, pytest.raises(SourceError, match="текст или HTML"):
+        fetch_url_text("https://example.com/data.json", client=client)
+
+
+def test_fetch_url_text_rejects_oversized_response() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b"a" * 100,
+            headers={"Content-Type": "text/plain"},
+        )
+
+    with make_client(handler) as client, pytest.raises(SourceError, match="слишком большая"):
+        fetch_url_text("https://example.com/big", client=client, max_bytes=50)
+
+
+def test_fetch_url_text_rejects_binary_and_empty_content() -> None:
+    def binary(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"abc\x00def", headers={"Content-Type": "text/plain"})
+
+    with make_client(binary) as client, pytest.raises(SourceError, match="двоичные"):
+        fetch_url_text("https://example.com/bin", client=client)
+
+    def empty(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, content=b"  \n ", headers={"Content-Type": "text/plain"})
+
+    with make_client(empty) as client, pytest.raises(SourceError, match="пустой"):
+        fetch_url_text("https://example.com/empty", client=client)
+
+
+def test_fetch_url_text_html_without_readable_text() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=b"<html><body><script>only()</script></body></html>",
+            headers={"Content-Type": "text/html"},
+        )
+
+    with make_client(handler) as client, pytest.raises(SourceError, match="извлечь текст"):
+        fetch_url_text("https://example.com/js-only", client=client)
+
+
+def test_fetch_url_text_timeout_and_connection_errors() -> None:
+    def timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("too slow", request=request)
+
+    with make_client(timeout) as client, pytest.raises(SourceError, match="таймаут"):
+        fetch_url_text("https://example.com/slow", client=client, timeout=3)
+
+    def unreachable(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    with make_client(unreachable) as client, pytest.raises(SourceError, match="подключиться"):
+        fetch_url_text("https://example.com/down", client=client)
+
+
+def test_fetch_url_text_validates_url_before_request() -> None:
+    called = False
+
+    def handler(request: httpx.Request) -> httpx.Response:  # pragma: no cover - must not run
+        nonlocal called
+        called = True
+        return httpx.Response(200, content=b"text")
+
+    with make_client(handler) as client, pytest.raises(SourceError):
+        fetch_url_text("ftp://example.com/text", client=client)
+    assert called is False
+
+
+# ---------------------------------------------------------------------------
+# Wikipedia loading
+# ---------------------------------------------------------------------------
+
+
+def wiki_response(title: str, extract: str, page_id: int = 1) -> httpx.Response:
+    payload = {
+        "query": {
+            "pages": [
+                {
+                    "pageid": page_id,
+                    "title": title,
+                    "extract": extract,
+                    "fullurl": f"https://ru.wikipedia.org/wiki/{page_id}",
+                }
+            ]
+        }
+    }
+    return httpx.Response(200, json=payload)
+
+
+def test_fetch_wikipedia_text_accumulates_pages_and_uses_expected_params() -> None:
+    requests: list[httpx.Request] = []
+    responses = [
+        wiki_response("Первая", "А" * 20, page_id=1),
+        wiki_response("Вторая", "Б" * 30, page_id=2),
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return responses[len(requests) - 1]
+
+    with make_client(handler) as client:
+        document = fetch_wikipedia_text(
+            client=client,
+            api_url="https://ru.wikipedia.org/w/api.php",
+            needed_chars=45,
+            max_attempts=4,
+        )
+
+    assert document.text == "А" * 20 + " " + "Б" * 24
+    assert document.title == "Первая"
+    assert document.source_url == "https://ru.wikipedia.org/wiki/1"
+    assert len(requests) == 2
+
+    request = requests[0]
+    assert request.headers["user-agent"] == USER_AGENT
+    params = request.url.params
+    assert params["action"] == "query"
+    assert params["generator"] == "random"
+    assert params["grnnamespace"] == "0"
+    assert params["grnlimit"] == "1"
+    assert params["prop"] == "extracts|info"
+    assert params["inprop"] == "url"
+    assert params["explaintext"] == "1"
+    assert params["format"] == "json"
+    assert params["formatversion"] == "2"
+    assert "exchars" not in params
+    assert params.get("exlimit") is None
+
+
+def test_fetch_wikipedia_text_skips_duplicate_titles() -> None:
+    responses = [
+        wiki_response("Дубль", "А" * 20),
+        wiki_response("Дубль", "В" * 20),
+        wiki_response("Новая", "Б" * 30),
+    ]
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        response = responses[calls]
+        calls += 1
+        return response
+
+    with make_client(handler) as client:
+        document = fetch_wikipedia_text(client=client, needed_chars=45, max_attempts=5)
+
+    assert calls == 3
+    assert document.title == "Дубль"
+    assert document.text.startswith("А" * 20 + " " + "Б" * 24)
+    assert "В" * 5 not in document.text
+
+
+def test_fetch_wikipedia_text_skips_empty_extracts() -> None:
+    responses = [
+        wiki_response("Пустая", "   "),
+        wiki_response("Полная", "Текст статьи " * 5),
+    ]
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        response = responses[calls]
+        calls += 1
+        return response
+
+    with make_client(handler) as client:
+        document = fetch_wikipedia_text(client=client, needed_chars=30, max_attempts=3)
+
+    assert calls == 2
+    assert document.title == "Полная"
+    assert document.text.startswith("Текст статьи Текст статьи")
+
+
+def test_fetch_wikipedia_text_raises_when_not_enough_text() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return wiki_response(f"Страница {calls}", "текст")
+
+    with make_client(handler) as client, pytest.raises(SourceError, match="достаточно текста"):
+        fetch_wikipedia_text(client=client, needed_chars=100, max_attempts=3)
+    assert calls == 3
+
+
+def test_fetch_wikipedia_text_raises_when_no_text_at_all() -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return wiki_response(f"Пустая {calls}", "  ")
+
+    with make_client(handler) as client, pytest.raises(SourceError, match="не вернула текст"):
+        fetch_wikipedia_text(client=client, needed_chars=50, max_attempts=2)
+    assert calls == 2
+
+
+def test_fetch_wikipedia_text_api_error() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=json.dumps(
+                {"error": {"code": "badrequest", "info": "Некорректный запрос"}}
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+
+    with make_client(handler) as client, pytest.raises(SourceError, match="Некорректный запрос"):
+        fetch_wikipedia_text(client=client, needed_chars=50)
+
+
+def test_fetch_wikipedia_text_invalid_json_and_http_error() -> None:
+    def invalid_json(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, content=b"<html>oops</html>", headers={"Content-Type": "text/html"}
+        )
+
+    with (
+        make_client(invalid_json) as client,
+        pytest.raises(SourceError, match="некорректный ответ"),
+    ):
+        fetch_wikipedia_text(client=client, needed_chars=50)
+
+    def server_error(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, content=b"unavailable")
+
+    with make_client(server_error) as client, pytest.raises(SourceError, match="503"):
+        fetch_wikipedia_text(client=client, needed_chars=50)
+
+
+def test_fetch_wikipedia_text_network_errors() -> None:
+    def timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow", request=request)
+
+    with make_client(timeout) as client, pytest.raises(SourceError, match="таймаут"):
+        fetch_wikipedia_text(client=client, needed_chars=50)
+
+    def connect_error(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("offline", request=request)
+
+    with make_client(connect_error) as client, pytest.raises(SourceError, match="подключиться"):
+        fetch_wikipedia_text(client=client, needed_chars=50)
+
+
+def test_fetch_wikipedia_text_rejects_invalid_needed_chars() -> None:
+    with httpx.Client() as client:
+        with pytest.raises(ValueError):
+            fetch_wikipedia_text(client=client, needed_chars=0)
+        with pytest.raises(ValueError):
+            fetch_wikipedia_text(client=client, needed_chars=10, max_attempts=0)

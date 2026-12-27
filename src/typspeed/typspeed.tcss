@@ -1,0 +1,281 @@
+Screen {
+    background: $background;
+    color: $text;
+}
+
+HeaderBar {
+    width: 1fr;
+    height: 1;
+    padding: 0 1;
+    background: $panel;
+    color: $text;
+}
+
+#body {
+    width: 1fr;
+    height: 1fr;
+    padding: 0 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Typing workspace                                                    */
+/* ------------------------------------------------------------------ */
+
+TypingWorkspace {
+    width: 1fr;
+    height: 1fr;
+    layout: horizontal;
+}
+
+TypingWorkspace.narrow {
+    layout: vertical;
+}
+
+TypingPane {
+    width: 1fr;
+    height: 1fr;
+    padding: 0 1;
+    background: $surface;
+    border: round $primary;
+    border-title-color: $text;
+    border-title-background: $panel;
+    border-title-style: bold;
+    scrollbar-size-vertical: 0;
+    scrollbar-size-horizontal: 0;
+    overflow-x: hidden;
+}
+
+#target_pane {
+    margin-right: 1;
+}
+
+TypingWorkspace.narrow #target_pane {
+    margin-right: 0;
+    margin-bottom: 1;
+}
+
+TypingWorkspace:focus #target_pane,
+TypingWorkspace:focus #input_pane {
+    border: round $accent;
+}
+
+/* ------------------------------------------------------------------ */
+/* Loading and error states                                            */
+/* ------------------------------------------------------------------ */
+
+LoadingPanel,
+ErrorPanel {
+    width: 1fr;
+    height: 1fr;
+    align: center middle;
+    layout: vertical;
+    padding: 1 2;
+}
+
+LoadingPanel LoadingIndicator {
+    width: 5;
+    height: 3;
+    color: $accent;
+}
+
+.loading-label {
+    width: 1fr;
+    text-align: center;
+    color: $text-muted;
+    margin-top: 1;
+}
+
+.error-title {
+    width: 1fr;
+    text-align: center;
+    text-style: bold;
+    color: $error;
+}
+
+.error-message {
+    width: 1fr;
+    text-align: center;
+    margin-top: 1;
+}
+
+.error-hint {
+    width: 1fr;
+    text-align: center;
+    color: $text-muted;
+    margin-top: 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Notice, controls, footer                                            */
+/* ------------------------------------------------------------------ */
+
+#notice {
+    height: auto;
+    max-height: 3;
+    margin: 0 1;
+    padding: 0 1;
+}
+
+#controls {
+    width: 1fr;
+    height: auto;
+    padding: 0 1;
+    background: $panel;
+}
+
+.controls_row {
+    width: 1fr;
+    height: 1;
+    align-vertical: middle;
+}
+
+.control_label {
+    width: auto;
+    height: 1;
+    margin: 0 1 0 0;
+    color: $text-muted;
+}
+
+#duration_value {
+    width: 6;
+    height: 1;
+    text-align: center;
+    text-style: bold;
+}
+
+#controls_hint {
+    width: 1fr;
+    height: 1;
+    text-align: right;
+    text-overflow: ellipsis;
+    color: $text-muted;
+}
+
+#url_input {
+    width: 1fr;
+    min-width: 12;
+    height: 1;
+    margin: 0 1 0 0;
+    background: $surface;
+}
+
+#controls Button {
+    width: auto;
+    min-width: 0;
+    height: 1;
+    margin: 0 1 0 0;
+    padding: 0 1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Result modal                                                        */
+/* ------------------------------------------------------------------ */
+
+ResultScreen {
+    align: center middle;
+    background: $background 90%;
+}
+
+#result-card {
+    width: 68;
+    max-width: 94%;
+    height: auto;
+    max-height: 94%;
+    padding: 1 2;
+    border: round $accent;
+    background: $surface;
+}
+
+#result-title {
+    width: 1fr;
+    height: 1;
+    text-align: center;
+    text-style: bold;
+    color: $accent;
+}
+
+#result-reason {
+    width: 1fr;
+    height: 1;
+    text-align: center;
+    color: $text-muted;
+    margin-bottom: 1;
+}
+
+#result-metrics {
+    width: 1fr;
+    height: auto;
+    layout: grid;
+    grid-size: 2 2;
+    grid-columns: 1fr 1fr;
+    grid-rows: auto auto;
+    grid-gutter: 0 1;
+    margin-bottom: 1;
+}
+
+.metric-card {
+    width: 1fr;
+    height: auto;
+    padding: 0 1;
+}
+
+.metric-label {
+    width: 1fr;
+    height: 1;
+    text-align: center;
+    color: $text-muted;
+}
+
+.metric-value {
+    width: 1fr;
+    height: 1;
+    text-align: center;
+    text-style: bold;
+}
+
+#result-net {
+    color: $success;
+}
+
+#result-gross {
+    color: $primary;
+}
+
+#result-accuracy {
+    color: $accent;
+}
+
+#result-time {
+    color: $text;
+}
+
+#result-detail {
+    width: 1fr;
+    height: auto;
+    text-align: center;
+    color: $text-muted;
+    margin-bottom: 1;
+}
+
+#result-buttons {
+    width: 1fr;
+    height: 1;
+    align: center middle;
+    layout: horizontal;
+}
+
+#result-buttons Button {
+    width: auto;
+    min-width: 0;
+    height: 1;
+    margin: 0 1;
+    padding: 0 1;
+}
+
+#result-hint {
+    width: 1fr;
+    height: auto;
+    text-align: center;
+    color: $text-muted;
+    margin-top: 1;
+}
