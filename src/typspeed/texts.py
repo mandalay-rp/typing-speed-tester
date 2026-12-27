@@ -15,7 +15,9 @@ from . import __version__
 from .typing import validate_duration
 
 USER_AGENT = f"Typspeed/{__version__} (+https://github.com/mandalay-rp/typing-speed-tester)"
-WIKIPEDIA_API_URL = "https://ru.wikipedia.org/w/api.php"
+DEFAULT_LANGUAGE = "en"
+WIKIPEDIA_API_URL_TEMPLATE = "https://{language}.wikipedia.org/w/api.php"
+WIKIPEDIA_API_URL = WIKIPEDIA_API_URL_TEMPLATE.format(language=DEFAULT_LANGUAGE)
 WIKIPEDIA_API_PARAMS: dict[str, str] = {
     "action": "query",
     "generator": "random",
@@ -51,6 +53,130 @@ _HTML_START_RE = re.compile(
     re.IGNORECASE,
 )
 _WIKI_HEADING_RE = re.compile(r"(?m)^[ \t]*={1,6}[^=\n]+={1,6}[ \t]*$")
+_LANGUAGE_CODE_RE = re.compile(r"^[a-z]{2,12}(?:-[a-z0-9]{2,12})*$")
+
+# Characters that are awkward or impossible to type on a regular keyboard are
+# replaced with simple ASCII/Cyrillic equivalents before text is shown.
+_CHAR_REPLACEMENTS: dict[str, str] = {
+    # Cyrillic yo is commonly typed as ye.
+    "ё": "е",
+    "Ё": "Е",
+    # Double quotation marks and primes.
+    "«": '"',
+    "»": '"',
+    "“": '"',
+    "”": '"',
+    "„": '"',
+    "‟": '"',
+    "″": '"',
+    "‶": '"',
+    # Single quotation marks, apostrophes, and primes.
+    "‘": "'",
+    "’": "'",
+    "‚": "'",
+    "‛": "'",
+    "′": "'",
+    "‵": "'",
+    # Hyphens, dashes, and minus signs become a plain short hyphen.
+    "‐": "-",
+    "‑": "-",
+    "‒": "-",
+    "–": "-",
+    "—": "-",
+    "―": "-",
+    "−": "-",
+    "﹘": "-",
+    "﹣": "-",
+    "－": "-",
+    # Typographic ellipsis and bullets.
+    "…": "...",
+    "•": "-",
+    "‣": "-",
+    "◦": "-",
+    "▪": "-",
+    "▫": "-",
+    "∙": "-",
+    "·": "-",
+    # Common fractions and operators.
+    "½": "1/2",
+    "⅓": "1/3",
+    "⅔": "2/3",
+    "¼": "1/4",
+    "¾": "3/4",
+    "⅛": "1/8",
+    "×": "x",
+    "÷": "/",
+    "±": "+/-",
+    "≤": "<=",
+    "≥": ">=",
+    "≠": "!=",
+    "≈": "~",
+    "⁄": "/",
+    "∕": "/",
+    "→": "->",
+    "←": "<-",
+    "↔": "<->",
+    "⇒": "=>",
+    "⇐": "<=",
+    # Superscript and subscript digits/signs.
+    "⁰": "0",
+    "¹": "1",
+    "²": "2",
+    "³": "3",
+    "⁴": "4",
+    "⁵": "5",
+    "⁶": "6",
+    "⁷": "7",
+    "⁸": "8",
+    "⁹": "9",
+    "⁺": "+",
+    "⁻": "-",
+    "⁼": "=",
+    "⁽": "(",
+    "⁾": ")",
+    "₀": "0",
+    "₁": "1",
+    "₂": "2",
+    "₃": "3",
+    "₄": "4",
+    "₅": "5",
+    "₆": "6",
+    "₇": "7",
+    "₈": "8",
+    "₉": "9",
+    "₊": "+",
+    "₋": "-",
+    "₌": "=",
+    "₍": "(",
+    "₎": ")",
+    # Typographic ligatures.
+    "ﬀ": "ff",
+    "ﬁ": "fi",
+    "ﬂ": "fl",
+    "ﬃ": "ffi",
+    "ﬄ": "ffl",
+    "ﬅ": "st",
+    "ﬆ": "st",
+    # Latin letters without a plain ASCII decomposition.
+    "æ": "ae",
+    "Æ": "AE",
+    "œ": "oe",
+    "Œ": "OE",
+    "ß": "ss",
+    "ẞ": "SS",
+    "ø": "o",
+    "Ø": "O",
+    "ł": "l",
+    "Ł": "L",
+    "đ": "d",
+    "Đ": "D",
+    "ð": "d",
+    "Ð": "D",
+    "þ": "th",
+    "Þ": "Th",
+    "ı": "i",
+    "İ": "I",
+}
 
 _REMOVE_SELECTORS = (
     "script",
@@ -118,6 +244,23 @@ class TextDocument:
     source_url: str | None = None
 
 
+def validate_language(language: str) -> str:
+    """Validate and normalize a Wikipedia language code (for example ``en`` or ``ru``)."""
+    if not isinstance(language, str):
+        raise ValueError("Код языка должен быть строкой, например en или ru.")
+    code = language.strip().lower()
+    if not code:
+        raise ValueError("Укажите код языка, например en или ru.")
+    if not _LANGUAGE_CODE_RE.fullmatch(code):
+        raise ValueError("Некорректный код языка. Используйте код вроде en или ru.")
+    return code
+
+
+def wikipedia_api_url(language: str = DEFAULT_LANGUAGE) -> str:
+    """Return the MediaWiki API URL for the given language edition of Wikipedia."""
+    return WIKIPEDIA_API_URL_TEMPLATE.format(language=validate_language(language))
+
+
 def validate_url(url: str) -> str:
     """Validate and normalize a custom source URL."""
     candidate = (url or "").strip()
@@ -134,8 +277,35 @@ def validate_url(url: str) -> str:
     return candidate
 
 
+def _simplify_character(char: str) -> str:
+    replacement = _CHAR_REPLACEMENTS.get(char)
+    if replacement is not None:
+        return replacement
+    if char.isascii():
+        return char
+    category = unicodedata.category(char)
+    if category.startswith("M"):
+        return ""
+    if unicodedata.name(char, "").startswith("LATIN"):
+        decomposed = unicodedata.normalize("NFKD", char)
+        stripped = "".join(
+            part
+            for part in decomposed
+            if not unicodedata.combining(part) and not unicodedata.category(part).startswith("M")
+        )
+        if stripped and stripped.isascii():
+            return stripped
+    return char
+
+
 def normalize_text(raw: str) -> str:
-    """Normalize text for typing: NFC, single spaces, no control/invisible characters."""
+    """Normalize text for typing.
+
+    The text is normalized to NFC, whitespace is collapsed, control and
+    invisible characters are removed, and hard-to-type characters are replaced
+    with simple keyboard equivalents (``ё`` -> ``е``, curly quotes -> straight
+    quotes, long dashes -> ``-``, ellipsis -> ``...``, Latin accents removed).
+    """
     if not raw:
         return ""
     normalized = unicodedata.normalize("NFC", raw)
@@ -146,7 +316,7 @@ def normalize_text(raw: str) -> str:
             continue
         if unicodedata.category(char) in {"Cc", "Cf", "Cs", "Co", "Cn"}:
             continue
-        characters.append(char)
+        characters.append(_simplify_character(char))
     text = re.sub(r" +", " ", "".join(characters)).strip()
     return unicodedata.normalize("NFC", text)
 
@@ -155,8 +325,8 @@ def clean_wikipedia_extract(raw: str) -> str:
     """Prepare a Wikipedia plain-text extract for typing.
 
     Section headings (``== History ==``) are removed, and stress marks used in
-    Russian lead paragraphs are stripped because they cannot be typed on a
-    normal keyboard.
+    Russian lead paragraphs are stripped. Hard-to-type characters are then
+    simplified by :func:`normalize_text`.
     """
     without_headings = _WIKI_HEADING_RE.sub(" ", raw)
     without_stress = without_headings.replace("\u0301", "").replace("\u0300", "")
@@ -347,16 +517,22 @@ def _parse_wikipedia_pages(payload: object) -> list[dict[str, object]]:
 def fetch_wikipedia_text(
     *,
     client: httpx.Client | None = None,
-    api_url: str = WIKIPEDIA_API_URL,
+    language: str = DEFAULT_LANGUAGE,
+    api_url: str | None = None,
     needed_chars: int = MAX_TARGET_CHARS,
     max_attempts: int = WIKIPEDIA_MAX_ATTEMPTS,
     timeout: float = REQUEST_TIMEOUT_SECONDS,
 ) -> TextDocument:
-    """Fetch random Russian Wikipedia articles until enough plain text is collected."""
+    """Fetch random Wikipedia articles until enough plain text is collected.
+
+    Articles are loaded from the Wikipedia edition selected by ``language``
+    (English by default). Pass ``api_url`` to override the endpoint entirely.
+    """
     if needed_chars < 1:
         raise ValueError("needed_chars must be positive")
     if max_attempts < 1:
         raise ValueError("max_attempts must be positive")
+    endpoint = api_url if api_url is not None else wikipedia_api_url(language)
     owns_client = client is None
     active_client = client if client is not None else _make_client(timeout)
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
@@ -369,7 +545,7 @@ def fetch_wikipedia_text(
         for _ in range(max_attempts):
             try:
                 response = active_client.get(
-                    api_url, params=WIKIPEDIA_API_PARAMS, headers=headers, timeout=timeout
+                    endpoint, params=WIKIPEDIA_API_PARAMS, headers=headers, timeout=timeout
                 )
             except httpx.HTTPError as exc:
                 raise _friendly_http_error(exc, timeout) from exc

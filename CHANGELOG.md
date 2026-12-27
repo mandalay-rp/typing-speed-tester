@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-27
+
+### Added
+
+- Wikipedia language selection with `--lang` / `--language` and the `language` configuration key; English (`en`) is now the default.
+- Character normalization for typing replaces hard-to-type characters with keyboard-friendly equivalents: `ё` → `е`, curly and angle quotes → straight quotes, long dashes and minus signs → `-`, `…` → `...`, fractions/operators, superscripts/subscripts, ligatures, and Latin diacritics are simplified.
+
+### Changed
+
+- `--time` now takes whole minutes from 1 to 10 instead of seconds with a 30-second step. The UI duration controls keep their 30-second step.
+- The built-in Wikipedia source defaults to the English edition and uses the header label `Wikipedia <LANG>`.
+- Documentation and tests updated for language selection, minute-based `--time`, and text normalization.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

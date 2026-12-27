@@ -9,23 +9,33 @@ from pathlib import Path
 
 from . import __version__
 from .config import AppConfig, default_config_path, load_config
-from .texts import SourceError, validate_url
+from .texts import DEFAULT_LANGUAGE, SourceError, validate_language, validate_url
 from .typing import (
     DEFAULT_DURATION_SECONDS,
-    DURATION_STEP_SECONDS,
     MAX_DURATION_SECONDS,
     MIN_DURATION_SECONDS,
     validate_duration,
 )
 
+MIN_TIME_MINUTES = (MIN_DURATION_SECONDS + 59) // 60
+MAX_TIME_MINUTES = MAX_DURATION_SECONDS // 60
+
 
 def _duration_argument(value: str) -> int:
     try:
-        seconds = int(value)
+        minutes = int(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError("длительность должна быть целым числом секунд") from exc
+        raise argparse.ArgumentTypeError("длительность должна быть целым числом минут") from exc
+    if not MIN_TIME_MINUTES <= minutes <= MAX_TIME_MINUTES:
+        raise argparse.ArgumentTypeError(
+            f"длительность должна быть от {MIN_TIME_MINUTES} до {MAX_TIME_MINUTES} минут"
+        )
+    return validate_duration(minutes * 60)
+
+
+def _language_argument(value: str) -> str:
     try:
-        return validate_duration(seconds)
+        return validate_language(value)
     except ValueError as exc:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
@@ -43,7 +53,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="typspeed",
         description="Typspeed — тренажёр скорости печати в терминале (символы в минуту).",
         epilog=(
-            "Примеры: typspeed | typspeed --time 90 | typspeed --url https://example.com/article"
+            "Примеры: typspeed | typspeed --time 2 | typspeed --lang ru | "
+            "typspeed --url https://example.com/article"
         ),
     )
     parser.add_argument(
@@ -55,13 +66,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--time",
-        metavar="СЕК",
+        metavar="МИН",
         type=_duration_argument,
         default=None,
         help=(
-            f"длительность теста на этот запуск: от {MIN_DURATION_SECONDS} до "
-            f"{MAX_DURATION_SECONDS} секунд, шаг {DURATION_STEP_SECONDS}"
+            f"длительность теста на этот запуск в минутах: целое число от "
+            f"{MIN_TIME_MINUTES} до {MAX_TIME_MINUTES}"
         ),
+    )
+    parser.add_argument(
+        "--lang",
+        "--language",
+        dest="language",
+        metavar="КОД",
+        type=_language_argument,
+        default=None,
+        help=(f"код языка текста Википедии (например, en или ru; по умолчанию {DEFAULT_LANGUAGE})"),
     )
     parser.add_argument(
         "--version",
@@ -82,11 +102,14 @@ def apply_cli_overrides(
     *,
     url: str | None = None,
     duration: int | None = None,
+    language: str | None = None,
 ) -> AppConfig:
     """Apply one-run CLI overrides on top of the stored configuration."""
     effective = replace(stored)
     if duration is not None:
         effective.duration_seconds = validate_duration(duration)
+    if language is not None:
+        effective.language = validate_language(language)
     if url is not None:
         effective.source_mode = "url"
         effective.custom_url = url
@@ -98,7 +121,12 @@ def main(argv: Sequence[str] | None = None, *, config_path: Path | None = None) 
     args = parse_args(argv)
     path = config_path if config_path is not None else default_config_path()
     stored = load_config(path)
-    effective = apply_cli_overrides(stored, url=args.url, duration=args.time)
+    effective = apply_cli_overrides(
+        stored,
+        url=args.url,
+        duration=args.time,
+        language=args.language,
+    )
 
     from .app import TypspeedApp
 

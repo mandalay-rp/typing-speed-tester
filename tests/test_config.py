@@ -34,6 +34,7 @@ def test_save_and_load_roundtrip(tmp_path: Path) -> None:
         duration_seconds=90,
         source_mode="url",
         custom_url="https://example.com/article",
+        language="ru",
     )
     save_config(original, path)
 
@@ -42,6 +43,7 @@ def test_save_and_load_roundtrip(tmp_path: Path) -> None:
     assert "duration_seconds = 90" in content
     assert 'source_mode = "url"' in content
     assert 'custom_url = "https://example.com/article"' in content
+    assert 'language = "ru"' in content
     assert load_config(path) == original
     assert list(path.parent.glob(".config-*.tmp")) == []
 
@@ -83,6 +85,24 @@ def test_sanitize_config_validates_each_field() -> None:
     assert sanitize_config(AppConfig(60, "url", "  https://example.com/a  ")) == AppConfig(
         60, "url", "https://example.com/a"
     )
+    assert sanitize_config(AppConfig(60, "wikipedia", "", " RU ")) == AppConfig(
+        60, "wikipedia", "", "ru"
+    )
+    assert sanitize_config(AppConfig(60, "wikipedia", "", "not a language")) == AppConfig(
+        60, "wikipedia", "", "en"
+    )
+
+
+def test_load_config_defaults_language_to_english_and_sanitizes_it(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("duration_seconds = 60\n", encoding="utf-8")
+    assert load_config(path).language == "en"
+
+    path.write_text('language = "ru"\n', encoding="utf-8")
+    assert load_config(path).language == "ru"
+
+    path.write_text('language = "../bad"\n', encoding="utf-8")
+    assert load_config(path).language == "en"
 
 
 def test_save_config_sanitizes_before_writing(tmp_path: Path) -> None:

@@ -43,6 +43,7 @@ def main() -> None:
     )
     assert "--url" in help_result.stdout
     assert "--time" in help_result.stdout
+    assert "--lang" in help_result.stdout
     print(f"Smoke test passed for Typspeed {typspeed.__version__}")
 
 

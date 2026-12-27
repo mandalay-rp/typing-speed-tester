@@ -18,7 +18,7 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover - exercised on Python 3.10
     import tomli as tomllib
 
-from .texts import SourceError, validate_url
+from .texts import DEFAULT_LANGUAGE, SourceError, validate_language, validate_url
 from .typing import DEFAULT_DURATION_SECONDS, validate_duration
 
 CONFIG_ENV_VAR = "TYPSPEED_CONFIG_DIR"
@@ -37,6 +37,7 @@ class AppConfig:
     duration_seconds: int = DEFAULT_DURATION_SECONDS
     source_mode: str = "wikipedia"
     custom_url: str = ""
+    language: str = DEFAULT_LANGUAGE
 
 
 def sanitize_config(config: AppConfig) -> AppConfig:
@@ -45,6 +46,10 @@ def sanitize_config(config: AppConfig) -> AppConfig:
         duration = validate_duration(config.duration_seconds)
     except ValueError:
         duration = DEFAULT_DURATION_SECONDS
+    try:
+        language = validate_language(config.language)
+    except ValueError:
+        language = DEFAULT_LANGUAGE
 
     mode = config.source_mode if config.source_mode in SOURCE_MODES else "wikipedia"
     custom_url = config.custom_url.strip() if isinstance(config.custom_url, str) else ""
@@ -53,7 +58,9 @@ def sanitize_config(config: AppConfig) -> AppConfig:
             custom_url = validate_url(custom_url)
         except SourceError:
             mode = "wikipedia"
-    return AppConfig(duration_seconds=duration, source_mode=mode, custom_url=custom_url)
+    return AppConfig(
+        duration_seconds=duration, source_mode=mode, custom_url=custom_url, language=language
+    )
 
 
 def config_dir() -> Path:
@@ -90,8 +97,15 @@ def load_config(path: Path | None = None) -> AppConfig:
     mode = raw_mode if isinstance(raw_mode, str) else "wikipedia"
     raw_url = data.get("custom_url", "")
     custom_url = raw_url if isinstance(raw_url, str) else ""
+    raw_language = data.get("language", DEFAULT_LANGUAGE)
+    language = raw_language if isinstance(raw_language, str) else DEFAULT_LANGUAGE
     return sanitize_config(
-        AppConfig(duration_seconds=duration, source_mode=mode, custom_url=custom_url)
+        AppConfig(
+            duration_seconds=duration,
+            source_mode=mode,
+            custom_url=custom_url,
+            language=language,
+        )
     )
 
 
@@ -103,6 +117,7 @@ def save_config(config: AppConfig, path: Path | None = None) -> None:
         "duration_seconds": sanitized.duration_seconds,
         "source_mode": sanitized.source_mode,
         "custom_url": sanitized.custom_url,
+        "language": sanitized.language,
     }
     text = tomli_w.dumps(payload)
     temporary_name: str | None = None

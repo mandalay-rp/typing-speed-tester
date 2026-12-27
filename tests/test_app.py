@@ -160,7 +160,7 @@ async def test_startup_loads_wikipedia_and_shows_ready_workspace(
 
         header = header_text(app)
         assert "Typspeed" in header
-        assert "Wikipedia RU · «Тестовая статья»" in header
+        assert "Wikipedia EN · «Тестовая статья»" in header
         assert "Время 1:00" in header
         assert "Net CPM —" in header
         assert "Точность —" in header
@@ -172,6 +172,44 @@ async def test_startup_loads_wikipedia_and_shows_ready_workspace(
         assert {"new_text", "duration_down", "duration_up", "quit"} <= actions
         assert "finish_early" not in actions
         assert "restart_test" not in actions
+
+
+async def test_default_wikipedia_loader_uses_configured_language(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    calls: list[str] = []
+
+    def fake_fetch_wikipedia_text(*, language: str = "en") -> TextDocument:
+        calls.append(language)
+        return DOC
+
+    monkeypatch.setattr("typspeed.app.fetch_wikipedia_text", fake_fetch_wikipedia_text)
+    app = TypspeedApp(
+        config=AppConfig(language="ru"),
+        config_path=tmp_path / "config.toml",
+        clock=lambda: 1000.0,
+    )
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert calls == ["ru"]
+        assert "Wikipedia RU · «Тестовая статья»" in header_text(app)
+
+
+async def test_startup_normalizes_hard_to_type_characters_in_target(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    doc = TextDocument(text=("Ёлка — «большая» … " * 40).strip(), title="Текст")
+    app = build_app(tmp_path, SequenceLoader(doc), clock=fake_clock())
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert app.session is not None
+        target = app.session.target
+        assert target.startswith('Елка - "большая" ... Елка')
+        assert "ё" not in target
+        assert "—" not in target
+        assert "«" not in target
+        assert "»" not in target
+        assert "…" not in target
 
 
 async def test_loading_state_blocks_typing_until_text_arrives(
@@ -736,7 +774,7 @@ async def test_custom_url_loading_and_source_switching_persist_settings(
         await settle(app, pilot)
         assert wiki.calls == 2
         assert app.document == ALT_DOC
-        assert "Wikipedia RU · «Вторая статья»" in header_text(app)
+        assert "Wikipedia EN · «Вторая статья»" in header_text(app)
         assert load_config(path) == AppConfig(60, "wikipedia", url)
         assert isinstance(app.focused, TypingWorkspace)
 
@@ -962,6 +1000,31 @@ async def test_cli_duration_override_is_not_persisted_until_ui_change(
         assert app.config.duration_seconds == 120
         # The UI change to duration is saved, while the CLI override of source is untouched.
         assert load_config(path) == AppConfig(120, "wikipedia", "https://saved.example/old")
+
+
+async def test_cli_language_override_is_not_persisted_after_ui_change(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    stored = AppConfig(60, "wikipedia", "https://saved.example/old", "en")
+    effective = AppConfig(60, "wikipedia", "https://saved.example/old", "ru")
+    app = build_app(
+        tmp_path,
+        SequenceLoader(DOC),
+        config=effective,
+        saved_config=stored,
+        clock=clock,
+    )
+    path = config_path(tmp_path)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert "Wikipedia RU · «Тестовая статья»" in header_text(app)
+
+        await pilot.press("right")
+        await pilot.pause()
+        assert app.config.duration_seconds == 90
+        assert app.config.language == "ru"
+        assert load_config(path) == AppConfig(90, "wikipedia", "https://saved.example/old", "en")
 
 
 async def test_cli_url_override_is_not_persisted_until_ui_source_change(

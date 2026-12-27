@@ -23,17 +23,24 @@ same application in English and Russian.
 - **Two-pane typing workspace** — the target text and your actual input live in separate bordered panes.
   Correct characters turn green, mistakes are marked in red, the current position is highlighted, and both
   panes scroll automatically to keep the cursor visible.
-- **Flexible test duration** — from 30 seconds to 10 minutes in 30-second steps (1 minute by default).
-  Change it with the `−30 с` / `+30 с` buttons, the `←` / `→` keys, or the mouse.
-- **Built-in online source** — a random article from Russian Wikipedia, fetched through the MediaWiki API
-  and cleaned for typing.
+- **Flexible test duration** — from 30 seconds to 10 minutes with 30-second controls in the UI (1 minute
+  by default). Change it with the `−30 с` / `+30 с` buttons, the `←` / `→` keys, or the mouse. On the command
+  line `--time` accepts whole minutes from 1 to 10, with no 30-second step.
+- **Built-in online source** — a random Wikipedia article in the selected language (English by default),
+  fetched through the MediaWiki API and cleaned for typing.
+- **Language selection** — `--lang` / `--language` (or the `language` configuration key) chooses the
+  Wikipedia edition, for example `en` or `ru`.
 - **Custom URL source** — load plain text or a server-rendered HTML page from any open `http(s)` resource,
   from the URL field in the UI or with `--url`. Readable content is extracted from HTML automatically.
+- **Typeable text** — hard-to-type characters are replaced with simple keyboard equivalents before typing:
+  `ё` → `е`, curly and angle quotes → straight `"` / `'`, long dashes → `-`, `…` → `...`, Latin accents
+  and ligatures are simplified.
 - **Typing metrics** — live Net CPM and accuracy in the header; final Net CPM, Gross CPM, accuracy, elapsed
   time, and character counts in the results window.
 - **Standard typing-test behaviour** — the timer starts on the first printable character, `Backspace`
   fixes mistakes, typos are allowed and highlighted, pasting is ignored, and `Esc` ends the test early.
-- **Persistent settings** — duration, source mode, and custom URL are stored in a TOML configuration file.
+- **Persistent settings** — duration, source mode, custom URL, and Wikipedia language are stored in a TOML
+  configuration file.
 - **Python 3.10+**, managed with `uv`, with a CI matrix for Python 3.10–3.14.
 
 ## Screenshots
@@ -43,7 +50,8 @@ same application in English and Russian.
 | ![Typspeed ready screen](https://raw.githubusercontent.com/mandalay-rp/typing-speed-tester/main/docs/demo-ready.svg) | ![Typspeed test in progress](https://raw.githubusercontent.com/mandalay-rp/typing-speed-tester/main/docs/demo-running.svg) |
 
 The screenshots use an excerpt from the Russian Wikipedia article
-[«Кошка»](https://ru.wikipedia.org/wiki/Кошка) (CC BY-SA). Colors in your terminal depend on its palette.
+[«Кошка»](https://ru.wikipedia.org/wiki/Кошка) (CC BY-SA), loaded with `--lang ru`. Colors in your terminal
+depend on its palette.
 
 ## Requirements
 
@@ -100,7 +108,7 @@ uv run typspeed
 
 ## Usage
 
-Start a test with the saved settings (on the first launch: a random Russian Wikipedia article, 1 minute):
+Start a test with the saved settings (on the first launch: a random English Wikipedia article, 1 minute):
 
 ```bash
 typspeed
@@ -109,20 +117,22 @@ typspeed
 Common one-run options:
 
 ```bash
-typspeed --time 90
-typspeed --time 300 --url https://www.gutenberg.org/cache/epub/1342/pg1342.txt
-typspeed --url https://example.com/article
+typspeed --time 2
+typspeed --time 5 --lang ru
+typspeed --lang ru --url https://example.com/article
+typspeed --time 10 --url https://www.gutenberg.org/cache/epub/1342/pg1342.txt
 ```
 
 | Option | Description |
 | --- | --- |
-| `--time СЕК` | Test duration for this run: 30–600 seconds, a multiple of 30 (step 30). |
+| `--time МИН` | Test duration for this run in whole minutes: from 1 to 10, with no 30-second step. |
+| `--lang КОД`, `--language КОД` | Wikipedia language code for the typed text, for example `en` or `ru` (English by default). |
 | `--url URL` | Load the text from this `http://` or `https://` URL for this run. |
 | `--version` | Print `Typspeed <version>` and exit. |
 | `-h`, `--help` | Show command-line help and exit. |
 
-`--time` and `--url` override the stored configuration for the current run only. They are not written to the
-configuration file automatically; see [Configuration](#configuration) for details.
+`--time`, `--lang`, and `--url` override the stored configuration for the current run only. They are not
+written to the configuration file automatically; see [Configuration](#configuration) for details.
 
 When Typspeed starts, it shows a loading indicator while the text is fetched. Once the text is ready, start
 typing: the countdown begins with the first printable character. At the end of the test a results window
@@ -196,14 +206,17 @@ While a test is running, the time and source controls are hidden, pasting from t
 
 ### Built-in Wikipedia source
 
-The default source loads a random article from Russian Wikipedia via the MediaWiki API
-(`https://ru.wikipedia.org/w/api.php`, namespace 0). Typspeed requests full plain-text extracts, removes
-section headings such as `== История ==`, strips Russian stress marks that cannot be typed on a normal
-keyboard, and normalizes whitespace. If an article is short, additional random articles are fetched until
-enough text is collected (up to 9,000 characters, enough for a 10-minute test at up to 900 CPM).
+The default source loads a random article from Wikipedia in the selected language via the MediaWiki API
+(`https://<lang>.wikipedia.org/w/api.php`, namespace 0). English (`en`) is used by default; choose another
+edition with `--lang ru`, `typspeed --lang de`, or the `language` configuration key. Typspeed requests full
+plain-text extracts, removes section headings such as `== History ==` or `== История ==`, strips stress marks
+that cannot be typed on a normal keyboard, and normalizes whitespace and hard-to-type characters. If an
+article is short, additional random articles are fetched until enough text is collected (up to 9,000
+characters, enough for a 10-minute test at up to 900 CPM).
 
-The title of the first loaded article is shown in the header, for example `Wikipedia RU · «Кошка»`.
-Wikipedia texts are distributed under the terms of the Wikimedia Foundation; see
+The title of the first loaded article is shown in the header together with the edition code, for example
+`Wikipedia EN · «Cat»` or, with `--lang ru`, `Wikipedia RU · «Кошка»`. Wikipedia texts are distributed under
+the terms of the Wikimedia Foundation; see
 [Wikipedia:Copyrights](https://en.wikipedia.org/wiki/Wikipedia:Copyrights) for attribution and reuse rules.
 
 ### Custom URL source
@@ -232,8 +245,20 @@ with the URL field, the `Повторить` button, and the `Википедия
 ### How the target passage is selected
 
 All source text is normalized to Unicode NFC, whitespace runs (including line breaks and non-breaking spaces)
-become single spaces, and invisible/control characters are removed. For a test of `duration_seconds`, Typspeed
-reserves text for a very fast typist at **900 CPM** (15 characters per second):
+become single spaces, and invisible/control characters are removed. Hard-to-type characters are replaced with
+simple keyboard equivalents before the text is shown:
+
+- Russian `ё` / `Ё` become `е` / `Е`.
+- Angle and typographic double quotes (`«»`, `“”`, `„‟`, `″`) become straight `"`; curly single quotes and
+  apostrophes (`‘’‚‛′`) become `'`.
+- Long dashes and minus signs (`—`, `–`, `−`, `‒`, `―`, etc.) become a short hyphen `-`.
+- `…` becomes `...`, common fractions become `1/2`-style sequences, superscript/subscript digits become
+  regular digits, and ligatures such as `ﬁ` become `fi`.
+- Latin diacritics are stripped (`café` → `cafe`, `naïve` → `naive`) and letters without ASCII
+  decomposition are simplified (`æ` → `ae`, `ß` → `ss`, `ø` → `o`).
+
+For a test of `duration_seconds`, Typspeed reserves text for a very fast typist at **900 CPM** (15 characters
+per second):
 
 | Duration | Reserved target length |
 | --- | --- |
@@ -253,7 +278,8 @@ elapsed time is used for all metrics. The built-in Wikipedia source accumulates 
 
 - `F5` (ready state) and `Enter` / `Новый текст` (results window) reload the **current** source: a new random
   Wikipedia article or the current URL again. The URL field contents that were not submitted are not used.
-- `Википедия` always loads a random Wikipedia article and switches the saved source mode to `wikipedia`.
+- `Википедия` always loads a random Wikipedia article in the current language and switches the saved source
+  mode to `wikipedia`.
 - `Загрузить` / `Enter` in the URL field loads the typed URL and switches the saved source mode to `url`.
 - `Повторить` in an error banner/panel retries the last failed action. In URL mode it uses the current URL
   field contents, so you can fix a typo and press `Повторить` instead of `Загрузить`.
@@ -318,6 +344,7 @@ Example configuration file:
 duration_seconds = 90
 source_mode = "wikipedia"
 custom_url = "https://example.com/article"
+language = "en"
 ```
 
 | Key | Type | Default | Description |
@@ -325,6 +352,7 @@ custom_url = "https://example.com/article"
 | `duration_seconds` | integer | `60` | Test duration from 30 to 600 seconds, a multiple of 30. |
 | `source_mode` | string | `"wikipedia"` | Source used at startup: `"wikipedia"` or `"url"`. |
 | `custom_url` | string | `""` | Last successfully loaded custom URL. It is kept when switching back to Wikipedia. |
+| `language` | string | `"en"` | Wikipedia language code used for built-in texts, for example `"en"` or `"ru"`. |
 
 When settings are written:
 
@@ -335,9 +363,9 @@ When settings are written:
   `source_mode = "url"` and the loaded URL in `custom_url`.
 - Reloading the current source (`F5`, `Новый текст`), retrying the same text, and failed loads do not change
   the saved settings.
-- `--time` and `--url` apply to the current run only and do not modify the file by themselves. If you later
-  change only the duration in the UI, only `duration_seconds` is saved; a CLI URL override is not written.
-  Explicitly loading a URL or switching to Wikipedia in the UI saves that source.
+- `--time`, `--lang`, and `--url` apply to the current run only and do not modify the file by themselves. If
+  you later change only the duration in the UI, only `duration_seconds` is saved; CLI overrides for language
+  or URL are not written. Explicitly loading a URL or switching to Wikipedia in the UI saves that source.
 - Invalid or unreadable configuration values fall back to defaults field by field. If writing the file fails,
   Typspeed continues to work and shows a warning notification instead of crashing.
 
@@ -348,8 +376,9 @@ When settings are written:
   Fix the URL and press `Загрузить` or `Повторить`. Previous text is preserved when reloading fails.
 - **JavaScript-only sites, logins, paywalls, JSON, PDFs, and binaries** are not supported. Use a direct link to
   plain text (for example a raw file on GitHub or Project Gutenberg) or to a server-rendered HTML page.
-- **Wikipedia text** is always in Russian; for other languages or your own passages use a custom URL whose
-  content is plain text or server-rendered HTML.
+- **Wikipedia language.** Built-in Wikipedia texts use the English edition by default. Pass `--lang КОД` or
+  set `language` in the configuration to pick another edition (for example `ru`); the language argument does
+  not affect custom URLs, whose text is used as provided after normalization and character replacement.
 - **Keyboard layout.** Typspeed compares characters literally, including letter case and punctuation. Switch
   your keyboard layout to match the target text; there is no automatic layout translation.
 - **Pasting is disabled** while typing so that tests measure typing rather than clipboard operations.
@@ -399,7 +428,7 @@ docs/                          SVG screenshots used in the READMEs
 src/typspeed/
   __init__.py                  package version
   __main__.py                  python -m typspeed entry point
-  cli.py                       argument parsing, --time/--url overrides, main()
+  cli.py                       argument parsing, --time/--lang/--url overrides, main()
   app.py                       Textual application, phases, worker-latched loading, timer
   widgets.py                   typing panes, line rendering, header, result modal
   typing.py                    pure typing session, metrics, formatting
@@ -476,8 +505,8 @@ Copyright (c) 2026 Alex Jurow.
   [tomli-w](https://github.com/hukkin/tomli-w) — configuration storage.
 - [uv](https://docs.astral.sh/uv/), [Ruff](https://docs.astral.sh/ruff/), and [pytest](https://pytest.org/) —
   development tooling.
-- Russian Wikipedia and the Wikimedia community for the default typing texts. Article texts are available
-  under CC BY-SA; see [Wikipedia:Copyrights](https://en.wikipedia.org/wiki/Wikipedia:Copyrights).
+- Wikipedia and the Wikimedia community for the default typing texts. Article texts are available under
+  CC BY-SA; see [Wikipedia:Copyrights](https://en.wikipedia.org/wiki/Wikipedia:Copyrights).
 
 Project repository: <https://github.com/mandalay-rp/typing-speed-tester> · Issues and suggestions:
 <https://github.com/mandalay-rp/typing-speed-tester/issues>

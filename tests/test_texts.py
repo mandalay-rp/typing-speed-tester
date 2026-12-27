@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from typspeed.texts import (
+    DEFAULT_LANGUAGE,
     MAX_TARGET_CHARS,
     POOL_MAX_CHARS,
     USER_AGENT,
@@ -22,7 +23,9 @@ from typspeed.texts import (
     required_chars,
     select_target,
     truncate_at_word,
+    validate_language,
     validate_url,
+    wikipedia_api_url,
 )
 
 
@@ -83,6 +86,46 @@ def test_normalize_text_applies_nfc() -> None:
     decomposed = "и\u0306"
     assert decomposed != "й"
     assert normalize_text(decomposed) == "й"
+    assert normalize_text("йод и ёж, Ёлка") == "йод и еж, Елка"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("«Кошка» — животное …", '"Кошка" - животное ...'),
+        ("“Double” ‘single’ „quoted‟ ‚low‛", "\"Double\" 'single' \"quoted\" 'low'"),
+        ("a – b — c − d ‐ e", "a - b - c - d - e"),
+        ("2×3 ÷ 4 ± 5 ≤ 6 ≥ 7 ≠ 8 ≈ 9", "2x3 / 4 +/- 5 <= 6 >= 7 != 8 ~ 9"),
+        ("x² + y₃ … ﬁle", "x2 + y3 ... file"),
+        ("Café naïve — Æsir, Straße, Łódź", "Cafe naive - AEsir, Strasse, Lodz"),
+        ("и\u0301 ё\u0301", "и е"),
+    ],
+)
+def test_normalize_text_replaces_hard_to_type_characters(raw: str, expected: str) -> None:
+    result = normalize_text(raw)
+    assert result == expected
+    assert normalize_text(result) == result
+
+
+def test_validate_language_and_wikipedia_api_url() -> None:
+    assert DEFAULT_LANGUAGE == "en"
+    assert validate_language(" EN ") == "en"
+    assert validate_language("ru") == "ru"
+    assert validate_language("zh-yue") == "zh-yue"
+    assert wikipedia_api_url() == "https://en.wikipedia.org/w/api.php"
+    assert wikipedia_api_url("ru") == "https://ru.wikipedia.org/w/api.php"
+    assert wikipedia_api_url("ZH-yue") == "https://zh-yue.wikipedia.org/w/api.php"
+
+
+@pytest.mark.parametrize("language", ["", "   ", "e", "русский", "en us", "../x", "en_US"])
+def test_validate_language_rejects_invalid_codes(language: str) -> None:
+    with pytest.raises(ValueError, match="язык"):
+        validate_language(language)
+
+
+def test_validate_language_rejects_non_string() -> None:
+    with pytest.raises(ValueError, match="язык"):
+        validate_language(123)  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize(
@@ -205,10 +248,11 @@ def test_clean_wikipedia_extract_removes_headings_and_stress_marks() -> None:
         "== См. также ==\n"
     )
     assert clean_wikipedia_extract(raw) == (
-        "Бесчинье — деревня в районе. Село основано в 1783 году. Рядом протекает река."
+        "Бесчинье - деревня в районе. Село основано в 1783 году. Рядом протекает река."
     )
     assert clean_wikipedia_extract("  == Только заголовок ==  ") == ""
     assert clean_wikipedia_extract("") == ""
+    assert clean_wikipedia_extract("Ёлка — «тест» …") == 'Елка - "тест" ...'
 
 
 def test_extract_text_from_html_returns_empty_for_empty_page() -> None:
@@ -496,6 +540,28 @@ def test_fetch_wikipedia_text_accumulates_pages_and_uses_expected_params() -> No
     assert params["formatversion"] == "2"
     assert "exchars" not in params
     assert params.get("exlimit") is None
+
+
+def test_fetch_wikipedia_text_selects_wikipedia_language() -> None:
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return wiki_response("Кошка", "Кошка — домашнее животное, одно из самых популярных.")
+
+    with make_client(handler) as client:
+        document = fetch_wikipedia_text(client=client, needed_chars=52)
+
+    assert requests[0].url.host == "en.wikipedia.org"
+    assert document.text == "Кошка - домашнее животное, одно из самых популярных."
+
+    with make_client(handler) as client:
+        fetch_wikipedia_text(client=client, language="ru", needed_chars=52)
+    assert requests[1].url.host == "ru.wikipedia.org"
+
+    with make_client(handler) as client:
+        fetch_wikipedia_text(client=client, api_url="https://example.org/api.php", needed_chars=52)
+    assert requests[2].url.host == "example.org"
 
 
 def test_fetch_wikipedia_text_skips_duplicate_titles() -> None:

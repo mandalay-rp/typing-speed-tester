@@ -117,7 +117,7 @@ class TypspeedApp(App[None]):
         else:
 
             async def _default_wikipedia_loader() -> TextDocument:
-                return await asyncio.to_thread(fetch_wikipedia_text)
+                return await asyncio.to_thread(fetch_wikipedia_text, language=self.config.language)
 
             self._wikipedia_loader = _default_wikipedia_loader
 
@@ -284,7 +284,7 @@ class TypspeedApp(App[None]):
         title = self._document.title or "без названия"
         if self.config.source_mode == "url":
             return f"URL · {title}"
-        return f"Wikipedia RU · «{title}»"
+        return f"Wikipedia {self.config.language.upper()} · «{title}»"
 
     def _binding_state(self) -> tuple[object, ...]:
         return (
