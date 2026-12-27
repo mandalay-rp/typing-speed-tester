@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
 
 from rich.cells import cell_len
 from rich.segment import Segment
@@ -24,7 +23,7 @@ from textual.widgets import Button, Input, LoadingIndicator, Static
 from .typing import FinishReason, Metrics, format_accuracy, format_cpm, format_elapsed
 
 # ---------------------------------------------------------------------------
-# Visual styles for typing panes
+# Visual styles for the typing pane
 # ---------------------------------------------------------------------------
 
 TARGET_UNTYPED_STYLE = Style(dim=True)
@@ -32,10 +31,6 @@ TARGET_CORRECT_STYLE = Style(color="green", bold=True)
 TARGET_ERROR_STYLE = Style(color="red", bold=True)
 TARGET_ERROR_SPACE_STYLE = Style(bgcolor="red")
 CURSOR_STYLE = Style(reverse=True, bold=True)
-INPUT_CORRECT_STYLE = Style(bold=True)
-INPUT_ERROR_STYLE = Style(color="white", bgcolor="red", bold=True)
-
-PaneMode = Literal["target", "input"]
 
 
 @dataclass(frozen=True)
@@ -50,8 +45,8 @@ def wrap_indices(target: str, typed: str, width: int) -> list[WrappedLine]:
     """Wrap target characters into visual lines of at most ``width`` cells.
 
     The slot width for a position is the wider of the target character and the
-    character the user put there, so both panes wrap identically even when a
-    wide character was typed instead of a narrow one.
+    character the user put there, so wrapping stays stable when a wide character
+    is typed instead of a narrow one.
     """
     safe_width = max(1, width)
     if not target:
@@ -146,40 +141,6 @@ def build_target_strip(
     return _pad_segments(segments, used, width)
 
 
-def build_input_strip(
-    line: WrappedLine,
-    target: str,
-    typed: str,
-    cursor: int,
-    cursor_visible: bool,
-    width: int,
-) -> Strip:
-    """Build one visual line for the user-input pane."""
-    segments: list[Segment] = []
-    used = 0
-    typed_length = len(typed)
-    cursor_placed = not cursor_visible
-    for index in range(line.start, line.end):
-        expected = target[index]
-        slot = max(1, cell_len(expected))
-        if index < typed_length:
-            entered = typed[index]
-            slot = max(slot, max(1, cell_len(entered)))
-            style = INPUT_CORRECT_STYLE if entered == expected else INPUT_ERROR_STYLE
-            segments.append(Segment(entered, style))
-            entered_width = max(1, cell_len(entered))
-            used += entered_width
-            if slot > entered_width:
-                extra = slot - entered_width
-                segments.append(Segment(" " * extra, style))
-                used += extra
-        elif not cursor_placed and index == cursor:
-            segments.append(Segment(" " * slot, CURSOR_STYLE))
-            used += slot
-            cursor_placed = True
-    return _pad_segments(segments, used, width)
-
-
 class TypingPane(ScrollView):
     """A scrollable, line-rendered pane with typing-specific highlighting."""
 
@@ -189,13 +150,11 @@ class TypingPane(ScrollView):
         self,
         title: str,
         *,
-        mode: PaneMode,
         name: str | None = None,
         id: str | None = None,
         classes: str | None = None,
     ) -> None:
         super().__init__(name=name, id=id, classes=classes)
-        self._mode: PaneMode = mode
         self._target = ""
         self._typed = ""
         self._cursor = 0
@@ -228,14 +187,15 @@ class TypingPane(ScrollView):
 
     def _rebuild(self) -> None:
         width = self._available_width()
-        builder = build_target_strip if self._mode == "target" else build_input_strip
         cursor_line = 0
         if not self._target:
             self._lines = [Strip.blank(width, Style())]
         else:
             ranges = wrap_indices(self._target, self._typed, width)
             self._lines = [
-                builder(line, self._target, self._typed, self._cursor, self._cursor_visible, width)
+                build_target_strip(
+                    line, self._target, self._typed, self._cursor, self._cursor_visible, width
+                )
                 for line in ranges
             ]
             if self._cursor_visible:
@@ -272,27 +232,12 @@ class TypingPane(ScrollView):
 
 
 class TypingWorkspace(Container):
-    """Focusable container wrapping the typing panes and forwarding typing keys."""
+    """Focusable container wrapping the typing pane and forwarding typing keys."""
 
     can_focus = True
 
-    def __init__(
-        self,
-        *,
-        show_input: bool = False,
-        name: str | None = None,
-        id: str | None = None,
-        classes: str | None = None,
-    ) -> None:
-        self.show_input = show_input
-        if show_input:
-            classes = f"{classes} two-panes" if classes else "two-panes"
-        super().__init__(name=name, id=id, classes=classes)
-
     def compose(self) -> ComposeResult:
-        yield TypingPane("Текст для набора", mode="target", id="target_pane", classes="pane")
-        if self.show_input:
-            yield TypingPane("Ваш ввод", mode="input", id="input_pane", classes="pane")
+        yield TypingPane("Текст для набора", id="target_pane", classes="pane")
 
     def on_key(self, event: events.Key) -> None:
         handler = getattr(self.app, "handle_typing_key", None)

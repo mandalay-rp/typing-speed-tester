@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-27
+
+### Removed
+
+- The second UI pane («Ваш ввод») and the `-i` / `--input-pane` command-line option; Typspeed now always uses a single target-text pane.
+
+### Changed
+
+- Simplified the typing workspace rendering, CSS, tests, and documentation for the single-pane interface.
+
 ## [0.1.3] - 2026-12-27
 
 ### Added

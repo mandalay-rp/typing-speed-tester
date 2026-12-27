@@ -54,7 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Typspeed — тренажёр скорости печати в терминале (символы в минуту).",
         epilog=(
             "Примеры: typspeed | typspeed -t 2 | typspeed -l ru | "
-            "typspeed -u https://example.com/article | typspeed -i"
+            "typspeed -u https://example.com/article"
         ),
     )
     parser.add_argument(
@@ -85,14 +85,6 @@ def build_parser() -> argparse.ArgumentParser:
         type=_language_argument,
         default=None,
         help=(f"код языка текста Википедии (например, en или ru; по умолчанию {DEFAULT_LANGUAGE})"),
-    )
-    parser.add_argument(
-        "-i",
-        "--input-pane",
-        dest="input_pane",
-        action="store_true",
-        default=False,
-        help="показывать второе окно «Ваш ввод»",
     )
     parser.add_argument(
         "-v",
@@ -146,7 +138,6 @@ def main(argv: Sequence[str] | None = None, *, config_path: Path | None = None) 
         config=effective,
         saved_config=stored,
         config_path=path,
-        show_input_pane=args.input_pane,
     )
     app.run()
     return 0

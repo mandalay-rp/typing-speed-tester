@@ -7,14 +7,11 @@ from rich.style import Style
 
 from typspeed.widgets import (
     CURSOR_STYLE,
-    INPUT_CORRECT_STYLE,
-    INPUT_ERROR_STYLE,
     TARGET_CORRECT_STYLE,
     TARGET_ERROR_SPACE_STYLE,
     TARGET_ERROR_STYLE,
     TARGET_UNTYPED_STYLE,
     WrappedLine,
-    build_input_strip,
     build_target_strip,
     locate_position,
     wrap_indices,
@@ -88,56 +85,6 @@ def test_target_strip_marks_wrong_space_with_background_and_keeps_matching_lette
         (" ", TARGET_ERROR_SPACE_STYLE),
         ("b", TARGET_CORRECT_STYLE),
         (" ", None),
-    ]
-
-
-def test_input_strip_shows_typed_chars_errors_and_cursor() -> None:
-    strip = build_input_strip(WrappedLine(0, 3), "abc", "ax", 2, True, 6)
-    assert strip.text == "ax    "
-    assert segments(strip) == [
-        ("a", INPUT_CORRECT_STYLE),
-        ("x", INPUT_ERROR_STYLE),
-        (" ", CURSOR_STYLE),
-        ("   ", None),
-    ]
-    finished = build_input_strip(WrappedLine(0, 3), "abc", "abc", 3, False, 5)
-    assert finished.text == "abc  "
-    assert segments(finished) == [
-        ("a", INPUT_CORRECT_STYLE),
-        ("b", INPUT_CORRECT_STYLE),
-        ("c", INPUT_CORRECT_STYLE),
-        ("  ", None),
-    ]
-
-
-def test_input_strip_cursor_on_next_wrapped_line() -> None:
-    target = "abcdef"
-    typed = "abcd"
-    lines = wrap_indices(target, typed, 4)
-    first = build_input_strip(lines[0], target, typed, 4, True, 4)
-    second = build_input_strip(lines[1], target, typed, 4, True, 4)
-    assert first.text == "abcd"
-    assert segments(first) == [
-        ("a", INPUT_CORRECT_STYLE),
-        ("b", INPUT_CORRECT_STYLE),
-        ("c", INPUT_CORRECT_STYLE),
-        ("d", INPUT_CORRECT_STYLE),
-    ]
-    assert second.text == "    "
-    assert segments(second) == [
-        (" ", CURSOR_STYLE),
-        ("   ", None),
-    ]
-
-
-def test_wrong_typed_space_has_red_background() -> None:
-    strip = build_input_strip(WrappedLine(0, 4), "ab c", "a bc", 4, False, 4)
-    assert strip.text == "a bc"
-    assert segments(strip) == [
-        ("a", INPUT_CORRECT_STYLE),
-        (" ", INPUT_ERROR_STYLE),
-        ("b", INPUT_ERROR_STYLE),
-        ("c", INPUT_CORRECT_STYLE),
     ]
 
 

@@ -26,6 +26,8 @@ def main() -> None:
     css = resource.read_text(encoding="utf-8")
     assert "TypingWorkspace" in css
     assert "ResultScreen" in css
+    assert "#input_pane" not in css
+    assert "two-panes" not in css
 
     version_result = subprocess.run(
         [sys.executable, "-m", "typspeed", "--version"],
@@ -41,10 +43,12 @@ def main() -> None:
         capture_output=True,
         text=True,
     )
-    for flag in ("--url", "--time", "--lang", "--input-pane", "--version"):
+    for flag in ("--url", "--time", "--lang", "--version"):
         assert flag in help_result.stdout
-    for flag in ("-u", "-t", "-l", "-i", "-v"):
+    for flag in ("-u", "-t", "-l", "-v"):
         assert flag in help_result.stdout
+    for flag in ("--input-pane", "-i"):
+        assert flag not in help_result.stdout
     print(f"Smoke test passed for Typspeed {typspeed.__version__}")
 
 

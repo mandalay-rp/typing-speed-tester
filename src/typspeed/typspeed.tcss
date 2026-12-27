@@ -45,24 +45,7 @@ TypingPane {
     overflow-x: hidden;
 }
 
-#target_pane {
-    margin-right: 0;
-}
-
-TypingWorkspace.two-panes #target_pane {
-    margin-right: 1;
-}
-
-TypingWorkspace.narrow #target_pane {
-    margin-right: 0;
-}
-
-TypingWorkspace.narrow.two-panes #target_pane {
-    margin-bottom: 1;
-}
-
-TypingWorkspace:focus #target_pane,
-TypingWorkspace:focus #input_pane {
+TypingWorkspace:focus #target_pane {
     border: round $accent;
 }
 

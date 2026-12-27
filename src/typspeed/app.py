@@ -99,11 +99,9 @@ class TypspeedApp(App[None]):
         config_path: Path | None = None,
         wikipedia_loader: WikipediaLoader | None = None,
         url_loader: UrlLoader | None = None,
-        show_input_pane: bool = False,
         clock: Clock = time.monotonic,
     ) -> None:
         super().__init__()
-        self.show_input_pane = show_input_pane
         self._config_path = config_path if config_path is not None else default_config_path()
         initial = (
             sanitize_config(replace(config))
@@ -153,7 +151,6 @@ class TypspeedApp(App[None]):
         self._header: HeaderBar
         self._workspace: TypingWorkspace
         self._target_pane: TypingPane
-        self._input_pane: TypingPane | None = None
         self._loading_panel: LoadingPanel
         self._error_panel: ErrorPanel
         self._notice: Static
@@ -174,7 +171,7 @@ class TypspeedApp(App[None]):
     def compose(self) -> ComposeResult:
         yield HeaderBar(id="header")
         with Container(id="body"):
-            yield TypingWorkspace(id="workspace", show_input=self.show_input_pane)
+            yield TypingWorkspace(id="workspace")
             yield LoadingPanel(id="loading_panel")
             yield ErrorPanel(id="error_panel")
         yield Static("", id="notice")
@@ -200,8 +197,6 @@ class TypspeedApp(App[None]):
         self._header = self.query_one("#header", HeaderBar)
         self._workspace = self.query_one("#workspace", TypingWorkspace)
         self._target_pane = self.query_one("#target_pane", TypingPane)
-        if self.show_input_pane:
-            self._input_pane = self.query_one("#input_pane", TypingPane)
         self._loading_panel = self.query_one("#loading_panel", LoadingPanel)
         self._error_panel = self.query_one("#error_panel", ErrorPanel)
         self._notice = self.query_one("#notice", Static)
@@ -301,7 +296,7 @@ class TypspeedApp(App[None]):
         if not self._widgets_ready:
             return
         self._sync_ui()
-        self._render_panes()
+        self._render_target_pane()
         self._refresh_header()
         signature = self._binding_state()
         if signature != self._binding_signature:
@@ -353,17 +348,16 @@ class TypspeedApp(App[None]):
 
         self._controls_hint.update(self._hint_text())
 
-    def _render_panes(self) -> None:
+    def _render_target_pane(self) -> None:
         session = self._session
         if session is None:
             return
-        cursor_visible = session.state is not TestState.FINISHED
-        cursor = session.typed_length
-        panes = [self._target_pane]
-        if self._input_pane is not None:
-            panes.append(self._input_pane)
-        for pane in panes:
-            pane.set_model(session.target, session.typed, cursor, cursor_visible)
+        self._target_pane.set_model(
+            session.target,
+            session.typed,
+            session.typed_length,
+            session.state is not TestState.FINISHED,
+        )
 
     def _refresh_header(self) -> None:
         if not self._widgets_ready:

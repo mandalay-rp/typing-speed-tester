@@ -1,6 +1,6 @@
 # Typspeed
 
-**Typing Speed Tester for the terminal: target pane, optional input pane, online texts, adjustable duration, and CPM metrics.**
+**Typing Speed Tester for the terminal: target text pane, online texts, adjustable duration, and CPM metrics.**
 
 [![PyPI version](https://img.shields.io/pypi/v/typing-speed-tester.svg)](https://pypi.org/project/typing-speed-tester/)
 [![Python versions](https://img.shields.io/pypi/pyversions/typing-speed-tester.svg)](https://pypi.org/project/typing-speed-tester/)
@@ -10,10 +10,9 @@
 **English** | [Русский](https://github.com/mandalay-rp/typing-speed-tester/blob/main/README.ru.md)
 
 Typspeed is the short name of **Typing Speed Tester**, a terminal typing trainer distributed on PyPI as
-[`typing-speed-tester`](https://pypi.org/project/typing-speed-tester/). By default it shows the text to type
-in a single pane; an optional second pane shows your actual input (`-i` / `--input-pane`). It loads passages
-from open online sources, lets you choose the duration of every test, and reports typing speed in
-**characters per minute (CPM)**.
+[`typing-speed-tester`](https://pypi.org/project/typing-speed-tester/). It shows the text to type in one
+bordered pane, loads passages from open online sources, lets you choose the duration of every test, and
+reports typing speed in **characters per minute (CPM)**.
 
 The interface is currently in Russian. The command-line help is in Russian as well; this README and
 [README.ru.md](https://github.com/mandalay-rp/typing-speed-tester/blob/main/README.ru.md) document the
@@ -21,12 +20,11 @@ same application in English and Russian.
 
 ## Highlights
 
-- **Focused typing workspace** — by default the target text is shown in one bordered pane. Correct characters
-  turn green, mistakes are marked in red, the current position is highlighted, and the pane scrolls
-  automatically to keep the cursor visible. Pass `-i` / `--input-pane` to show the optional second pane with
-  your actual input; when enabled, both panes scroll automatically.
+- **Focused typing workspace** — the target text is shown in one bordered pane. Correct characters turn
+  green, mistakes are marked in red, the current position is highlighted, and the pane scrolls automatically
+  to keep the cursor visible.
 - **Short CLI aliases** — every option has a short form: `-t` for `--time`, `-l` for `--lang`, `-u` for
-  `--url`, `-i` for `--input-pane`, and `-v` for `--version`.
+  `--url`, and `-v` for `--version`.
 - **Flexible test duration** — from 30 seconds to 10 minutes with 30-second controls in the UI (1 minute
   by default). Change it with the `−30 с` / `+30 с` buttons, the `←` / `→` keys, or the mouse. On the command
   line `--time` accepts whole minutes from 1 to 10, with no 30-second step.
@@ -54,15 +52,15 @@ same application in English and Russian.
 | ![Typspeed ready screen](https://raw.githubusercontent.com/mandalay-rp/typing-speed-tester/main/docs/demo-ready.svg) | ![Typspeed test in progress](https://raw.githubusercontent.com/mandalay-rp/typing-speed-tester/main/docs/demo-running.svg) |
 
 The screenshots use an excerpt from the Russian Wikipedia article
-[«Кошка»](https://ru.wikipedia.org/wiki/Кошка) (CC BY-SA), loaded with `-l ru`, and show the optional input
-pane enabled with `-i`. Colors in your terminal depend on its palette.
+[«Кошка»](https://ru.wikipedia.org/wiki/Кошка) (CC BY-SA), loaded with `-l ru`. Colors in your terminal
+depend on its palette.
 
 ## Requirements
 
 - **Python 3.10 or newer.** `uv` can install a suitable interpreter automatically.
 - A terminal with Unicode and color support; truecolor is recommended.
-- A terminal of at least 60×20 cells is recommended. When the optional input pane is enabled, the two panes
-  are side by side at widths of 100 columns and more; on narrower terminals they stack vertically.
+- A terminal of at least 60×20 cells is recommended for comfortable reading of the target text, controls,
+  and results window.
 - Internet access for the built-in Wikipedia source and custom URLs. There is no offline fallback text.
 
 ## Installation
@@ -121,7 +119,6 @@ typspeed
 Common one-run options:
 
 ```bash
-typspeed -i
 typspeed -t 2
 typspeed -t 5 -l ru
 typspeed -l ru -u https://example.com/article
@@ -133,13 +130,11 @@ typspeed -t 10 -u https://www.gutenberg.org/cache/epub/1342/pg1342.txt
 | `-t МИН`, `--time МИН` | Test duration for this run in whole minutes: from 1 to 10, with no 30-second step. |
 | `-l КОД`, `--lang КОД`, `--language КОД` | Wikipedia language code for the typed text, for example `en` or `ru` (English by default). |
 | `-u URL`, `--url URL` | Load the text from this `http://` or `https://` URL for this run. |
-| `-i`, `--input-pane` | Show the optional second pane with your input (hidden by default). |
 | `-v`, `--version` | Print `Typspeed <version>` and exit. |
 | `-h`, `--help` | Show command-line help and exit. |
 
-`--time`, `--lang`, and `--url` override the stored configuration for the current run only. `--input-pane`
-is also a one-run option and is not stored. They are not written to the configuration file automatically; see
-[Configuration](#configuration) for details.
+`--time`, `--lang`, and `--url` override the stored configuration for the current run only. They are not
+written to the configuration file automatically; see [Configuration](#configuration) for details.
 
 When Typspeed starts, it shows a loading indicator while the text is fetched. Once the text is ready, start
 typing: the countdown begins with the first printable character. At the end of the test a results window
@@ -152,7 +147,6 @@ The UI is in Russian; the English README refers to the labels as follows:
 | Russian label | Meaning |
 | --- | --- |
 | `Текст для набора` | Target text pane |
-| `Ваш ввод` | Your input pane (shown with `-i` / `--input-pane`) |
 | `Время` / `Осталось` | Selected duration / time remaining |
 | `Точность` | Accuracy |
 | `Загрузить` | Load the URL from the input field |
@@ -371,9 +365,9 @@ When settings are written:
 - Reloading the current source (`F5`, `Новый текст`), retrying the same text, and failed loads do not change
   the saved settings.
 - `--time`, `--lang`, and `--url` apply to the current run only and do not modify the file by themselves.
-  `--input-pane` is likewise a one-run option and is not stored in the configuration file. If you later change
-  only the duration in the UI, only `duration_seconds` is saved; CLI overrides for language or URL are not
-  written. Explicitly loading a URL or switching to Wikipedia in the UI saves that source.
+  If you later change only the duration in the UI, only `duration_seconds` is saved; CLI overrides for
+  language or URL are not written. Explicitly loading a URL or switching to Wikipedia in the UI saves that
+  source.
 - Invalid or unreadable configuration values fall back to defaults field by field. If writing the file fails,
   Typspeed continues to work and shows a warning notification instead of crashing.
 
@@ -390,9 +384,8 @@ When settings are written:
 - **Keyboard layout.** Typspeed compares characters literally, including letter case and punctuation. Switch
   your keyboard layout to match the target text; there is no automatic layout translation.
 - **Pasting is disabled** while typing so that tests measure typing rather than clipboard operations.
-- **Narrow terminals.** Below 100 columns the two panes (when the input pane is enabled) stack vertically. A
-  terminal of at least 60×20 cells is recommended for readable panes, complete controls, and the results
-  window.
+- **Narrow terminals.** A terminal of at least 60×20 cells is recommended for readable text, complete
+  controls, and the results window.
 - **Interface language.** UI labels and error messages are in Russian. Source code, package metadata, CLI
   flags, and release tooling are in English.
 
@@ -439,7 +432,7 @@ src/typspeed/
   __main__.py                  python -m typspeed entry point
   cli.py                       argument parsing, short aliases, --time/--lang/--url overrides, main()
   app.py                       Textual application, phases, worker-latched loading, timer
-  widgets.py                   typing panes, line rendering, header, result modal
+  widgets.py                   typing pane, line rendering, header, result modal
   typing.py                    pure typing session, metrics, formatting
   texts.py                     Wikipedia/URL loading, HTML extraction, normalization, slicing
   config.py                    TOML configuration load/save and sanitization

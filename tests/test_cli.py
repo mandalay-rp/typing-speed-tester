@@ -17,25 +17,31 @@ def test_parse_args_defaults() -> None:
     assert args.url is None
     assert args.time is None
     assert args.language is None
-    assert args.input_pane is False
+    assert not hasattr(args, "input_pane")
 
 
 def test_parse_args_accepts_valid_overrides() -> None:
-    args = parse_args(
-        ["--time", "2", "--lang", " RU ", "--url", " https://example.com/text ", "--input-pane"]
-    )
+    args = parse_args(["--time", "2", "--lang", " RU ", "--url", " https://example.com/text "])
     assert args.time == 120
     assert args.language == "ru"
     assert args.url == "https://example.com/text"
-    assert args.input_pane is True
 
 
 def test_parse_args_accepts_short_aliases() -> None:
-    args = parse_args(["-t", "3", "-l", "ru", "-u", "https://example.com/text", "-i"])
+    args = parse_args(["-t", "3", "-l", "ru", "-u", "https://example.com/text"])
     assert args.time == 180
     assert args.language == "ru"
     assert args.url == "https://example.com/text"
-    assert args.input_pane is True
+
+
+@pytest.mark.parametrize("flag", ["-i", "--input-pane"])
+def test_removed_input_pane_option_is_rejected(
+    flag: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args([flag])
+    assert exc_info.value.code == 2
+    assert flag in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("value", ["1", "3", "10"])
@@ -95,12 +101,11 @@ def test_help_option_lists_flags(capsys: pytest.CaptureFixture[str]) -> None:
         "-l",
         "--lang",
         "--language",
-        "-i",
-        "--input-pane",
         "-v",
         "--version",
     ):
         assert flag in output
+    assert "--input-pane" not in output
 
 
 def test_parser_metadata() -> None:
@@ -164,7 +169,7 @@ def test_main_applies_overrides_without_persisting_them(
 
     assert (
         main(
-            ["--time", "2", "--lang", "ru", "--url", "https://cli.example/text", "-i"],
+            ["--time", "2", "--lang", "ru", "--url", "https://cli.example/text"],
             config_path=path,
         )
         == 0
@@ -173,7 +178,7 @@ def test_main_applies_overrides_without_persisting_them(
     assert captured["config"] == AppConfig(120, "url", "https://cli.example/text", "ru")
     assert captured["saved_config"] == stored
     assert captured["config_path"] == path
-    assert captured["show_input_pane"] is True
+    assert "show_input_pane" not in captured
     # No UI changes were made during startup, so the stored file is untouched.
     assert load_config(path) == stored
 
@@ -198,5 +203,5 @@ def test_main_without_overrides_uses_stored_config(
     assert main([], config_path=path) == 0
     assert captured["config"] == stored
     assert captured["saved_config"] == stored
-    assert captured["show_input_pane"] is False
+    assert "show_input_pane" not in captured
     assert captured["ran"] is True
