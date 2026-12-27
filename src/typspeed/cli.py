@@ -53,11 +53,12 @@ def build_parser() -> argparse.ArgumentParser:
         prog="typspeed",
         description="Typspeed — тренажёр скорости печати в терминале (символы в минуту).",
         epilog=(
-            "Примеры: typspeed | typspeed --time 2 | typspeed --lang ru | "
-            "typspeed --url https://example.com/article"
+            "Примеры: typspeed | typspeed -t 2 | typspeed -l ru | "
+            "typspeed -u https://example.com/article | typspeed -i"
         ),
     )
     parser.add_argument(
+        "-u",
         "--url",
         metavar="URL",
         type=_url_argument,
@@ -65,6 +66,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="загрузить текст по http(s)-адресу на этот запуск",
     )
     parser.add_argument(
+        "-t",
         "--time",
         metavar="МИН",
         type=_duration_argument,
@@ -75,6 +77,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "-l",
         "--lang",
         "--language",
         dest="language",
@@ -84,6 +87,15 @@ def build_parser() -> argparse.ArgumentParser:
         help=(f"код языка текста Википедии (например, en или ru; по умолчанию {DEFAULT_LANGUAGE})"),
     )
     parser.add_argument(
+        "-i",
+        "--input-pane",
+        dest="input_pane",
+        action="store_true",
+        default=False,
+        help="показывать второе окно «Ваш ввод»",
+    )
+    parser.add_argument(
+        "-v",
         "--version",
         action="version",
         version=f"Typspeed {__version__}",
@@ -130,7 +142,12 @@ def main(argv: Sequence[str] | None = None, *, config_path: Path | None = None) 
 
     from .app import TypspeedApp
 
-    app = TypspeedApp(config=effective, saved_config=stored, config_path=path)
+    app = TypspeedApp(
+        config=effective,
+        saved_config=stored,
+        config_path=path,
+        show_input_pane=args.input_pane,
+    )
     app.run()
     return 0
 

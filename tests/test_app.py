@@ -83,6 +83,7 @@ def build_app(
     url_loader: Callable[[str], Awaitable[TextDocument]] | None = None,
     config: AppConfig | None = None,
     saved_config: AppConfig | None = None,
+    show_input_pane: bool = False,
     clock: Callable[[], float] | None = None,
 ) -> TypspeedApp:
     return TypspeedApp(
@@ -91,6 +92,7 @@ def build_app(
         config_path=tmp_path / "config.toml",
         wikipedia_loader=wikipedia_loader,
         url_loader=url_loader or unexpected_url_loader,
+        show_input_pane=show_input_pane,
         clock=clock or (lambda: 1000.0),
     )
 
@@ -157,6 +159,10 @@ async def test_startup_loads_wikipedia_and_shows_ready_workspace(
         assert app._notice.display is False
         assert isinstance(app.focused, TypingWorkspace)
         assert app._workspace.has_class("narrow") is False
+        assert app._workspace.has_class("two-panes") is False
+        assert app._input_pane is None
+        assert len(app.query("#input_pane")) == 0
+        assert len(app.query("#target_pane")) == 1
 
         header = header_text(app)
         assert "Typspeed" in header
@@ -270,14 +276,61 @@ async def test_narrow_layout_toggles_on_resize(tmp_path: Path, fake_clock: Any) 
         assert "Tab — URL" in str(app._controls_hint.content)
 
 
-async def test_clicking_panes_refocuses_workspace_and_long_text_scrolls(
+async def test_clicking_pane_refocuses_workspace_and_long_text_scrolls(
     tmp_path: Path, fake_clock: Any
 ) -> None:
     clock = fake_clock()
     app = build_app(tmp_path, SequenceLoader(DOC), clock=clock)
-    async with app.run_test(size=(80, 24)) as pilot:
+    async with app.run_test(size=(80, 12)) as pilot:
         await settle(app, pilot)
         assert "Tab — URL" in str(app._controls_hint.content)
+
+        await pilot.press("tab")
+        await pilot.pause()
+        assert isinstance(app.focused, UrlInput)
+        assert await pilot.click("#target_pane") is True
+        await pilot.pause()
+        assert isinstance(app.focused, TypingWorkspace)
+
+        target = app.session.target  # type: ignore[union-attr]
+        for char in target[:450]:
+            assert app.handle_typing_key(events.Key(char, char)) is True
+        await pilot.pause()
+        assert app.session is not None
+        assert app.session.typed_length == 450
+        assert app.session.state is TestState.RUNNING
+
+        pane = app._target_pane
+        assert pane.scroll_offset.y > 0
+        width = pane.scrollable_content_region.width
+        height = pane.scrollable_content_region.height
+        cursor_line, _ = locate_position(
+            wrap_indices(target, app.session.typed, width),
+            app.session.typed_length,
+            target,
+            app.session.typed,
+        )
+        top = int(pane.scroll_offset.y)
+        assert top <= cursor_line < top + height
+
+
+async def test_optional_input_pane_renders_and_scrolls_in_sync(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    app = build_app(
+        tmp_path,
+        SequenceLoader(DOC),
+        show_input_pane=True,
+        clock=clock,
+    )
+    async with app.run_test(size=(120, 12)) as pilot:
+        await settle(app, pilot)
+        assert app._workspace.has_class("two-panes") is True
+        assert app._input_pane is not None
+        assert len(app.query("#input_pane")) == 1
+        assert app._target_pane.region.width > 0
+        assert app._input_pane.region.width > 0
 
         await pilot.press("tab")
         await pilot.pause()
@@ -287,11 +340,11 @@ async def test_clicking_panes_refocuses_workspace_and_long_text_scrolls(
         assert isinstance(app.focused, TypingWorkspace)
 
         target = app.session.target  # type: ignore[union-attr]
-        for char in target[:300]:
+        for char in target[:450]:
             assert app.handle_typing_key(events.Key(char, char)) is True
         await pilot.pause()
         assert app.session is not None
-        assert app.session.typed_length == 300
+        assert app.session.typed_length == 450
         assert app.session.state is TestState.RUNNING
 
         for pane in (app._target_pane, app._input_pane):

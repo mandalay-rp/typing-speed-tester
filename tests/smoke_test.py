@@ -41,9 +41,10 @@ def main() -> None:
         capture_output=True,
         text=True,
     )
-    assert "--url" in help_result.stdout
-    assert "--time" in help_result.stdout
-    assert "--lang" in help_result.stdout
+    for flag in ("--url", "--time", "--lang", "--input-pane", "--version"):
+        assert flag in help_result.stdout
+    for flag in ("-u", "-t", "-l", "-i", "-v"):
+        assert flag in help_result.stdout
     print(f"Smoke test passed for Typspeed {typspeed.__version__}")
 
 

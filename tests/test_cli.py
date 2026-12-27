@@ -17,13 +17,25 @@ def test_parse_args_defaults() -> None:
     assert args.url is None
     assert args.time is None
     assert args.language is None
+    assert args.input_pane is False
 
 
 def test_parse_args_accepts_valid_overrides() -> None:
-    args = parse_args(["--time", "2", "--lang", " RU ", "--url", " https://example.com/text "])
+    args = parse_args(
+        ["--time", "2", "--lang", " RU ", "--url", " https://example.com/text ", "--input-pane"]
+    )
     assert args.time == 120
     assert args.language == "ru"
     assert args.url == "https://example.com/text"
+    assert args.input_pane is True
+
+
+def test_parse_args_accepts_short_aliases() -> None:
+    args = parse_args(["-t", "3", "-l", "ru", "-u", "https://example.com/text", "-i"])
+    assert args.time == 180
+    assert args.language == "ru"
+    assert args.url == "https://example.com/text"
+    assert args.input_pane is True
 
 
 @pytest.mark.parametrize("value", ["1", "3", "10"])
@@ -62,9 +74,10 @@ def test_parse_args_rejects_invalid_url(url: str, capsys: pytest.CaptureFixture[
     assert "http" in capsys.readouterr().err.lower()
 
 
-def test_version_option(capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("flag", ["-v", "--version"])
+def test_version_option(flag: str, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc_info:
-        parse_args(["--version"])
+        parse_args([flag])
     assert exc_info.value.code == 0
     assert capsys.readouterr().out.strip() == f"Typspeed {__version__}"
 
@@ -74,7 +87,19 @@ def test_help_option_lists_flags(capsys: pytest.CaptureFixture[str]) -> None:
         parse_args(["--help"])
     assert exc_info.value.code == 0
     output = capsys.readouterr().out
-    for flag in ("--url", "--time", "--lang", "--language", "--version"):
+    for flag in (
+        "-u",
+        "--url",
+        "-t",
+        "--time",
+        "-l",
+        "--lang",
+        "--language",
+        "-i",
+        "--input-pane",
+        "-v",
+        "--version",
+    ):
         assert flag in output
 
 
@@ -139,7 +164,7 @@ def test_main_applies_overrides_without_persisting_them(
 
     assert (
         main(
-            ["--time", "2", "--lang", "ru", "--url", "https://cli.example/text"],
+            ["--time", "2", "--lang", "ru", "--url", "https://cli.example/text", "-i"],
             config_path=path,
         )
         == 0
@@ -148,6 +173,7 @@ def test_main_applies_overrides_without_persisting_them(
     assert captured["config"] == AppConfig(120, "url", "https://cli.example/text", "ru")
     assert captured["saved_config"] == stored
     assert captured["config_path"] == path
+    assert captured["show_input_pane"] is True
     # No UI changes were made during startup, so the stored file is untouched.
     assert load_config(path) == stored
 
@@ -172,4 +198,5 @@ def test_main_without_overrides_uses_stored_config(
     assert main([], config_path=path) == 0
     assert captured["config"] == stored
     assert captured["saved_config"] == stored
+    assert captured["show_input_pane"] is False
     assert captured["ran"] is True

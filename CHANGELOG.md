@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-27
+
+### Added
+
+- Optional input pane (`-i` / `--input-pane`) showing the user's typed text; it is enabled for the current run only and is not saved to the configuration.
+- Short aliases for every command-line option: `-t` / `--time`, `-l` / `--lang` / `--language`, `-u` / `--url`, `-i` / `--input-pane`, `-v` / `--version`, and `-h` / `--help`.
+
+### Changed
+
+- The typing workspace now shows only a single target-text pane by default; the second pane is opt-in with `-i` / `--input-pane`. The target pane still highlights correct characters, errors, and the cursor, and scrolls automatically.
+- Updated README files and tests for the single-pane default, optional input pane, and short CLI aliases.
+
 ## [0.1.2] - 2026-12-27
 
 ### Added

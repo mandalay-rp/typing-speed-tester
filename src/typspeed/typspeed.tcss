@@ -46,11 +46,18 @@ TypingPane {
 }
 
 #target_pane {
+    margin-right: 0;
+}
+
+TypingWorkspace.two-panes #target_pane {
     margin-right: 1;
 }
 
 TypingWorkspace.narrow #target_pane {
     margin-right: 0;
+}
+
+TypingWorkspace.narrow.two-panes #target_pane {
     margin-bottom: 1;
 }
 

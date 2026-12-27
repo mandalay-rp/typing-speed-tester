@@ -272,13 +272,27 @@ class TypingPane(ScrollView):
 
 
 class TypingWorkspace(Container):
-    """Focusable container wrapping both panes and forwarding typing keys."""
+    """Focusable container wrapping the typing panes and forwarding typing keys."""
 
     can_focus = True
 
+    def __init__(
+        self,
+        *,
+        show_input: bool = False,
+        name: str | None = None,
+        id: str | None = None,
+        classes: str | None = None,
+    ) -> None:
+        self.show_input = show_input
+        if show_input:
+            classes = f"{classes} two-panes" if classes else "two-panes"
+        super().__init__(name=name, id=id, classes=classes)
+
     def compose(self) -> ComposeResult:
         yield TypingPane("Текст для набора", mode="target", id="target_pane", classes="pane")
-        yield TypingPane("Ваш ввод", mode="input", id="input_pane", classes="pane")
+        if self.show_input:
+            yield TypingPane("Ваш ввод", mode="input", id="input_pane", classes="pane")
 
     def on_key(self, event: events.Key) -> None:
         handler = getattr(self.app, "handle_typing_key", None)
