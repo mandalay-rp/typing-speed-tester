@@ -35,8 +35,7 @@ Typspeed — короткое название приложения **Typing Spe
 - **Привычное поведение тренажёра** — таймер стартует с первого печатного символа, `Backspace` исправляет
   ошибки, опечатки разрешены и подсвечиваются, вставка из буфера игнорируется, `Esc` завершает тест досрочно.
 - **Сохранение настроек** — выбранное время, режим источника и свой URL хранятся в TOML-конфиге.
-- **Python 3.10+**, управление зависимостями через `uv`, матрица CI для Python 3.10–3.14 и публикация на
-  PyPI через Trusted Publishing.
+- **Python 3.10+**, управление зависимостями через `uv` и матрица CI для Python 3.10–3.14.
 
 ## Скриншоты
 
@@ -388,7 +387,6 @@ CHANGELOG.md                   история изменений
 LICENSE                        лицензия MIT
 docs/                          SVG-скриншоты для README
 .github/workflows/ci.yml       тесты на Python 3.10–3.14, линтер, сборка, smoke-тесты
-.github/workflows/publish.yml  публикация на PyPI по тегу через Trusted Publishing
 src/typspeed/
   __init__.py                  версия пакета
   __main__.py                  точка входа python -m typspeed
@@ -425,63 +423,32 @@ uv run --isolated --no-project --with dist/*.tar.gz tests/smoke_test.py
 
 ## Публикация на PyPI
 
-Проект подготовлен к публикации через **PyPI Trusted Publishing** и GitHub Actions OIDC: API-токены и
-секреты репозитория не нужны. Релизный workflow — `.github/workflows/publish.yml`; он запускается по тегам
-версий, например `v0.1.0`:
-
-1. Job `build` проверяет, что тег совпадает с версией в `pyproject.toml`, устанавливает зависимости через
-   `uv sync --locked`, запускает Ruff и `pytest`, собирает дистрибутивы через `uv build --no-sources`,
-   прогоняет smoke-тесты на wheel и sdist и выгружает `dist/` артефактом.
-2. Job `publish` работает в окружении GitHub `pypi`, скачивает артефакт, создаёт PEP 740 attestations и
-   публикует пакет через `uv publish` с короткоживущим токеном Trusted Publishing.
-
-### Разовая настройка PyPI
-
-Перед первым релизом по тегу добавьте **pending trusted publisher** на PyPI:
-<https://pypi.org/manage/account/publishing/> (или в настройках публикации проекта, когда он уже создан):
-
-| Поле | Значение |
-| --- | --- |
-| PyPI Project Name | `typing-speed-tester` |
-| Owner | `mandalay-rp` |
-| Repository name | `typing-speed-tester` |
-| Workflow name | `publish.yml` |
-| Environment name | `pypi` |
-
-В настройках GitHub-репозитория откройте **Settings → Environments**, создайте окружение `pypi` и при
-желании добавьте обязательное подтверждение релиза или ограничение по веткам/тегам.
-
-### Чек-лист релиза
+Релизы публикуются вручную из локальной копии репозитория; workflow GitHub Actions не публикуют пакеты и не
+делают push. Перед публикацией:
 
 1. Обновите `CHANGELOG.md` и поднимите версию (например, `uv version --bump patch` или `uv version 0.1.0`).
-   Закоммитьте изменение версии и обновлённый `uv.lock`. Для самого первого релиза версия `0.1.0` уже
-   установлена: шаг с изменением версии можно пропустить и сразу создать тег `v0.1.0`.
-2. Создайте и отправьте тег версии из ветки `main`:
+   Закоммитьте изменение версии и обновлённый `uv.lock`, при необходимости отправьте изменения вручную.
+2. Запустите проверки и соберите дистрибутивы:
 
    ```bash
-   uv version --bump patch
-   git add pyproject.toml uv.lock CHANGELOG.md
-   git commit -m "Release v0.1.1"
-   git tag -a v0.1.1 -m "v0.1.1"
-   git push origin main --follow-tags
+   uv sync --locked
+   uv run ruff check .
+   uv run ruff format --check .
+   uv run pytest
+   uv build --no-sources
+   uv run --isolated --no-project --with dist/*.whl tests/smoke_test.py
+   uv run --isolated --no-project --with dist/*.tar.gz tests/smoke_test.py
    ```
 
-   Пример показывает следующий патч-релиз; используйте фактическую версию из `uv version`. Подходят как
-   аннотированные, так и легковесные теги. Тег должен точно совпадать с версией в `pyproject.toml`, иначе job
-   сборки остановится до публикации. Поддерживаемые формы тегов: `vX.Y.Z`, `vX.Y.ZrcN`, `vX.Y.ZaN` и
-   `vX.Y.ZbN`.
-3. Следите за workflow в разделе
-   [Actions](https://github.com/mandalay-rp/typing-speed-tester/actions/workflows/publish.yml) и проверьте
-   новый релиз на <https://pypi.org/project/typing-speed-tester/>.
-4. При желании проверьте чистую установку: `uv tool install --force typing-speed-tester`, затем
-   `typspeed --version`.
+3. Опубликуйте пакет через `uv publish`. Передайте API-токен PyPI через `UV_PUBLISH_TOKEN` или другим
+   способом, который поддерживает `uv` (не коммитьте токен):
 
-Ручной запасной вариант с API-токеном PyPI (не коммитьте токен):
+   ```bash
+   UV_PUBLISH_TOKEN="pypi-..." uv publish
+   ```
 
-```bash
-uv build --no-sources
-UV_PUBLISH_TOKEN="pypi-..." uv publish
-```
+4. Проверьте новый релиз на <https://pypi.org/project/typing-speed-tester/> и при желании чистую установку:
+   `uv tool install --force typing-speed-tester`, затем `typspeed --version`.
 
 Длинное описание на PyPI берётся из `README.md` (английский). Ссылка на `README.ru.md` есть в нём и в
 репозитории GitHub.

@@ -19,5 +19,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Live Net CPM and accuracy in the header; final Net CPM, Gross CPM, accuracy, elapsed time, and character counts in the results modal.
 - Navigation and shortcuts for restarting, loading new text, finishing early, and switching between the typing workspace and the URL field.
 - Persistent TOML settings for duration, source mode, and custom URL.
-- Packaging with `uv`, Python 3.10+ support, PyPI Trusted Publishing workflow, CI matrix for Python 3.10–3.14, and automated tests.
+- Packaging with `uv`, Python 3.10+ support, GitHub Actions CI matrix for Python 3.10–3.14, and automated tests.
 - English and Russian README files.
