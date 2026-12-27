@@ -15,6 +15,7 @@ from typspeed.config import AppConfig, load_config
 from typspeed.texts import SourceError, TextDocument, select_target
 from typspeed.typing import FinishReason, TestState
 from typspeed.widgets import (
+    FileInput,
     ResultScreen,
     TypingWorkspace,
     UrlInput,
@@ -76,11 +77,33 @@ async def unexpected_url_loader(url: str) -> TextDocument:
     raise AssertionError(f"Unexpected URL request: {url}")
 
 
+class MappingFileLoader:
+    """Async file loader backed by a dict of path to document or exception."""
+
+    def __init__(self, mapping: dict[str, TextDocument | Exception]) -> None:
+        self.mapping = mapping
+        self.calls: list[str] = []
+
+    async def __call__(self, path: str) -> TextDocument:
+        self.calls.append(path)
+        if path not in self.mapping:
+            raise AssertionError(f"Unexpected file request: {path}")
+        outcome = self.mapping[path]
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+async def unexpected_file_loader(path: str) -> TextDocument:
+    raise AssertionError(f"Unexpected file request: {path}")
+
+
 def build_app(
     tmp_path: Path,
     wikipedia_loader: Callable[[], Awaitable[TextDocument]],
     *,
     url_loader: Callable[[str], Awaitable[TextDocument]] | None = None,
+    file_loader: Callable[[str], Awaitable[TextDocument]] | None = None,
     config: AppConfig | None = None,
     saved_config: AppConfig | None = None,
     clock: Callable[[], float] | None = None,
@@ -91,6 +114,7 @@ def build_app(
         config_path=tmp_path / "config.toml",
         wikipedia_loader=wikipedia_loader,
         url_loader=url_loader or unexpected_url_loader,
+        file_loader=file_loader or unexpected_file_loader,
         clock=clock or (lambda: 1000.0),
     )
 
@@ -1087,6 +1111,404 @@ async def test_cli_url_override_is_not_persisted_until_ui_source_change(
         await settle(app, pilot)
         assert app.document == ALT_DOC
         assert load_config(path) == AppConfig(90, "wikipedia", new_url)
+
+
+async def test_local_file_loading_and_source_switching_persist_settings(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    sample = tmp_path / "texts" / "passage.txt"
+    sample.parent.mkdir()
+    sample.write_text("placeholder", encoding="utf-8")
+    file_doc = TextDocument(
+        text=("local file source text with enough words " * 60).strip(),
+        title="passage.txt",
+    )
+    wiki = SequenceLoader(DOC, ALT_DOC)
+    files = MappingFileLoader({str(sample): file_doc})
+    app = build_app(tmp_path, wiki, file_loader=files, clock=clock)
+    path = config_path(tmp_path)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        app._file_input.focus()
+        await pilot.pause()
+        assert isinstance(app.focused, FileInput)
+
+        app._file_input.value = str(sample)
+        await pilot.press("enter")
+        await settle(app, pilot)
+
+        assert files.calls == [str(sample)]
+        assert app.document == file_doc
+        assert app.session is not None
+        assert app.session.target == select_target(file_doc.text, 60)
+        assert app.session.typed == ""
+        assert "Файл · passage.txt" in header_text(app)
+        assert app._notice.display is False
+        assert app._retry_button.display is False
+        assert isinstance(app.focused, TypingWorkspace)
+        assert load_config(path) == AppConfig(
+            duration_seconds=60,
+            source_mode="file",
+            custom_url="",
+            language="en",
+            custom_file=str(sample),
+        )
+
+        assert await pilot.click("#load_wiki") is True
+        await settle(app, pilot)
+        assert wiki.calls == 2
+        assert app.document == ALT_DOC
+        assert "Wikipedia EN · «Вторая статья»" in header_text(app)
+        assert load_config(path) == AppConfig(
+            duration_seconds=60,
+            source_mode="wikipedia",
+            custom_url="",
+            language="en",
+            custom_file=str(sample),
+        )
+
+
+async def test_local_file_failure_keeps_old_text_and_retry_uses_edited_path(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    bad_path = tmp_path / "bad.txt"
+    bad_path.write_text("bad", encoding="utf-8")
+    good_path = tmp_path / "good.txt"
+    good_path.write_text("good", encoding="utf-8")
+    good_doc = TextDocument(
+        text=("good text from another local file " * 80).strip(),
+        title="good.txt",
+    )
+    files = MappingFileLoader(
+        {
+            str(bad_path): SourceError("Не удалось прочитать файл: нет доступа."),
+            str(good_path): good_doc,
+        }
+    )
+    app = build_app(tmp_path, SequenceLoader(DOC), file_loader=files, clock=clock)
+    path = config_path(tmp_path)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        old_document = app.document
+        old_target = app.session.target  # type: ignore[union-attr]
+
+        app._file_input.focus()
+        await pilot.pause()
+        app._file_input.value = str(bad_path)
+        await pilot.press("enter")
+        await settle(app, pilot)
+
+        assert app.phase is Phase.READY
+        assert files.calls == [str(bad_path)]
+        assert app.document is old_document
+        assert app.session is not None
+        assert app.session.target == old_target
+        assert app._notice.display is True
+        assert "нет доступа" in notice_text(app)
+        assert app._retry_button.display is True
+        assert app._retry_button.disabled is False
+        assert isinstance(app.focused, FileInput)
+        assert not path.exists()
+
+        assert await pilot.click("#retry_load") is True
+        await settle(app, pilot)
+        assert files.calls == [str(bad_path), str(bad_path)]
+        assert app.document is old_document
+        assert app._notice.display is True
+        assert isinstance(app.focused, FileInput)
+
+        app._file_input.value = str(good_path)
+        assert await pilot.click("#retry_load") is True
+        await settle(app, pilot)
+        assert files.calls == [str(bad_path), str(bad_path), str(good_path)]
+        assert app.document == good_doc
+        assert app.session is not None
+        assert app.session.target == select_target(good_doc.text, 60)
+        assert app._notice.display is False
+        assert app._retry_button.display is False
+        assert "Файл · good.txt" in header_text(app)
+        assert isinstance(app.focused, TypingWorkspace)
+        assert load_config(path) == AppConfig(
+            duration_seconds=60,
+            source_mode="file",
+            custom_url="",
+            language="en",
+            custom_file=str(good_path),
+        )
+
+
+async def test_invalid_or_missing_file_input_shows_error_without_loading(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    files = MappingFileLoader({})
+    app = build_app(tmp_path, SequenceLoader(DOC), file_loader=files, clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        old_target = app.session.target  # type: ignore[union-attr]
+        app._file_input.focus()
+        await pilot.pause()
+
+        app._file_input.value = str(tmp_path / "missing.txt")
+        await pilot.press("enter")
+        await pilot.pause()
+
+        assert files.calls == []
+        assert app.phase is Phase.READY
+        assert app.session is not None
+        assert app.session.target == old_target
+        assert app._notice.display is True
+        assert "не найден" in notice_text(app)
+        assert app._retry_button.display is True
+        assert isinstance(app.focused, FileInput)
+        assert not config_path(tmp_path).exists()
+
+        app._file_input.value = "   "
+        await pilot.press("enter")
+        await pilot.pause()
+        assert files.calls == []
+        assert "путь" in notice_text(app).lower()
+        assert isinstance(app.focused, FileInput)
+
+
+async def test_initial_local_file_failure_focuses_file_field_and_allows_new_path(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    bad_path = tmp_path / "bad.txt"
+    bad_path.write_text("bad", encoding="utf-8")
+    good_path = tmp_path / "good.txt"
+    good_path.write_text("good", encoding="utf-8")
+    good_doc = TextDocument(
+        text=("fresh text after fixing the local file path " * 80).strip(),
+        title="good.txt",
+    )
+    files = MappingFileLoader(
+        {
+            str(bad_path): SourceError("Файл недоступен."),
+            str(good_path): good_doc,
+        }
+    )
+    stored = AppConfig(
+        duration_seconds=60,
+        source_mode="file",
+        custom_url="",
+        language="en",
+        custom_file=str(bad_path),
+    )
+    app = build_app(tmp_path, SequenceLoader(DOC), file_loader=files, config=stored, clock=clock)
+    path = config_path(tmp_path)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+
+        assert app.phase is Phase.ERROR
+        assert app._error_panel.display is True
+        assert "Файл недоступен." in static_text(app, "#error_message")
+        assert isinstance(app.focused, FileInput)
+        assert app._file_input.value == str(bad_path)
+        assert app._file_input.disabled is False
+        assert app._retry_button.display is True
+        assert app._retry_button.disabled is False
+        assert files.calls == [str(bad_path)]
+        assert not path.exists()
+
+        app._file_input.value = str(good_path)
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert files.calls == [str(bad_path), str(good_path)]
+        assert app.phase is Phase.READY
+        assert app.document == good_doc
+        assert app._error_panel.display is False
+        assert app._retry_button.display is False
+        assert isinstance(app.focused, TypingWorkspace)
+        assert "Файл · good.txt" in header_text(app)
+        assert load_config(path) == AppConfig(
+            duration_seconds=60,
+            source_mode="file",
+            custom_url="",
+            language="en",
+            custom_file=str(good_path),
+        )
+
+
+async def test_f5_and_new_text_reload_current_local_file(tmp_path: Path, fake_clock: Any) -> None:
+    clock = fake_clock()
+    sample = tmp_path / "sample.txt"
+    sample.write_text("abc", encoding="utf-8")
+    file_doc = TextDocument(text="abc", title="sample.txt")
+    files = MappingFileLoader({str(sample): file_doc})
+    stored = AppConfig(
+        duration_seconds=60,
+        source_mode="file",
+        custom_url="",
+        language="en",
+        custom_file=str(sample),
+    )
+    app = build_app(tmp_path, SequenceLoader(DOC), file_loader=files, config=stored, clock=clock)
+    path = config_path(tmp_path)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert files.calls == [str(sample)]
+        assert app.document == file_doc
+        assert app.session is not None
+        assert app.session.target == "abc"
+        assert "Файл · sample.txt" in header_text(app)
+        assert not path.exists()
+
+        await pilot.press("a", "b", "c")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert files.calls == [str(sample), str(sample)]
+        assert app.phase is Phase.READY
+        assert app.document == file_doc
+        assert app.session is not None
+        assert app.session.target == "abc"
+        assert isinstance(app.focused, TypingWorkspace)
+        assert not path.exists()
+
+        await pilot.press("f5")
+        await settle(app, pilot)
+        assert files.calls == [str(sample), str(sample), str(sample)]
+        assert app.phase is Phase.READY
+        assert app.document == file_doc
+        assert isinstance(app.focused, TypingWorkspace)
+        assert "Файл · sample.txt" in header_text(app)
+        assert not path.exists()
+
+
+async def test_cli_file_override_is_not_persisted_until_ui_file_change(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    saved_path = tmp_path / "saved.txt"
+    saved_path.write_text("saved", encoding="utf-8")
+    cli_path = tmp_path / "cli.txt"
+    cli_path.write_text("cli", encoding="utf-8")
+    new_path = tmp_path / "new.txt"
+    new_path.write_text("new", encoding="utf-8")
+    cli_doc = TextDocument(
+        text=("cli override file text " * 80).strip(),
+        title="cli.txt",
+    )
+    new_doc = TextDocument(
+        text=("new file text " * 80).strip(),
+        title="new.txt",
+    )
+    files = MappingFileLoader({str(cli_path): cli_doc, str(new_path): new_doc})
+    stored = AppConfig(
+        duration_seconds=60,
+        source_mode="wikipedia",
+        custom_url="",
+        language="en",
+        custom_file=str(saved_path),
+    )
+    effective = AppConfig(
+        duration_seconds=60,
+        source_mode="file",
+        custom_url="",
+        language="en",
+        custom_file=str(cli_path),
+    )
+    app = build_app(
+        tmp_path,
+        SequenceLoader(ALT_DOC),
+        file_loader=files,
+        config=effective,
+        saved_config=stored,
+        clock=clock,
+    )
+    path = config_path(tmp_path)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert app.document == cli_doc
+        assert files.calls == [str(cli_path)]
+        assert not path.exists()
+
+        assert await pilot.click("#time_up") is True
+        await pilot.pause()
+        assert load_config(path) == AppConfig(
+            duration_seconds=90,
+            source_mode="wikipedia",
+            custom_url="",
+            language="en",
+            custom_file=str(saved_path),
+        )
+
+        app._file_input.value = str(new_path)
+        assert await pilot.click("#load_file") is True
+        await settle(app, pilot)
+        assert files.calls == [str(cli_path), str(new_path)]
+        assert app.document == new_doc
+        assert "Файл · new.txt" in header_text(app)
+        assert load_config(path) == AppConfig(
+            duration_seconds=90,
+            source_mode="file",
+            custom_url="",
+            language="en",
+            custom_file=str(new_path),
+        )
+
+
+async def test_default_file_loader_uses_fetch_file_text(
+    tmp_path: Path, monkeypatch: Any, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    sample = tmp_path / "sample.txt"
+    sample.write_text("Текст", encoding="utf-8")
+    calls: list[str] = []
+
+    def fake_fetch_file_text(path: str) -> TextDocument:
+        calls.append(path)
+        return DOC
+
+    monkeypatch.setattr("typspeed.app.fetch_file_text", fake_fetch_file_text)
+    app = TypspeedApp(
+        config=AppConfig(
+            duration_seconds=60,
+            source_mode="file",
+            custom_url="",
+            language="en",
+            custom_file=str(sample),
+        ),
+        config_path=tmp_path / "config.toml",
+        clock=clock,
+    )
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert calls == [str(sample)]
+        assert app.document == DOC
+        assert "Файл · Тестовая статья" in header_text(app)
+
+
+async def test_file_field_focus_blocks_arrows_and_escape_returns_to_workspace(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    app = build_app(tmp_path, SequenceLoader(DOC), clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        app._file_input.focus()
+        await pilot.pause()
+        assert isinstance(app.focused, FileInput)
+        actions = active_actions(app)
+        assert "leave_url_input" in actions
+        assert "duration_up" not in actions
+        assert "new_text" in actions
+
+        await pilot.press("left")
+        await pilot.press("right")
+        await pilot.pause()
+        assert app.config.duration_seconds == 60
+        assert isinstance(app.focused, FileInput)
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.focused, TypingWorkspace)
+        assert app.phase is Phase.READY
 
 
 async def test_f5_reloads_current_source_without_changing_saved_settings(

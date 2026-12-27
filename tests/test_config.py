@@ -105,6 +105,64 @@ def test_load_config_defaults_language_to_english_and_sanitizes_it(tmp_path: Pat
     assert load_config(path).language == "en"
 
 
+def test_save_and_load_local_file_source_roundtrip(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    sample = tmp_path / "texts" / "sample.txt"
+    original = AppConfig(
+        duration_seconds=90,
+        source_mode="file",
+        custom_url="https://example.com/article",
+        language="ru",
+        custom_file=str(sample),
+    )
+    save_config(original, path)
+
+    content = path.read_text(encoding="utf-8")
+    assert f'custom_file = "{sample}"' in content
+    assert load_config(path) == original
+
+
+def test_sanitize_config_handles_local_file_source(tmp_path: Path) -> None:
+    sample = tmp_path / "sample.txt"
+    normalized = sanitize_config(
+        AppConfig(duration_seconds=60, source_mode="file", custom_file=f"  {sample}  ")
+    )
+    assert normalized == AppConfig(duration_seconds=60, source_mode="file", custom_file=str(sample))
+
+    assert sanitize_config(AppConfig(source_mode="file", custom_file="   ")) == AppConfig()
+    assert (
+        sanitize_config(
+            AppConfig(source_mode="wikipedia", custom_file="  relative.txt  ")
+        ).custom_file
+        == "relative.txt"
+    )
+    unknown = sanitize_config(AppConfig(source_mode="unknown", custom_file=str(sample)))
+    assert unknown.source_mode == "wikipedia"
+    assert unknown.custom_file == str(sample)
+
+
+def test_load_config_reads_and_sanitizes_custom_file(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    sample = tmp_path / "sample.txt"
+    path.write_text(
+        f'source_mode = "file"\ncustom_file = "{sample}"\n',
+        encoding="utf-8",
+    )
+    config = load_config(path)
+    assert config.source_mode == "file"
+    assert config.custom_file == str(sample)
+
+    path.write_text('source_mode = "file"\ncustom_file = ""\n', encoding="utf-8")
+    config = load_config(path)
+    assert config.source_mode == "wikipedia"
+    assert config.custom_file == ""
+
+    path.write_text('source_mode = "file"\ncustom_file = 42\n', encoding="utf-8")
+    config = load_config(path)
+    assert config.source_mode == "wikipedia"
+    assert config.custom_file == ""
+
+
 def test_save_config_sanitizes_before_writing(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     save_config(AppConfig(45, "url", "ftp://bad"), path)

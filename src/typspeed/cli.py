@@ -9,7 +9,13 @@ from pathlib import Path
 
 from . import __version__
 from .config import AppConfig, default_config_path, load_config
-from .texts import DEFAULT_LANGUAGE, SourceError, validate_language, validate_url
+from .texts import (
+    DEFAULT_LANGUAGE,
+    SourceError,
+    validate_language,
+    validate_local_file,
+    validate_url,
+)
 from .typing import (
     DEFAULT_DURATION_SECONDS,
     MAX_DURATION_SECONDS,
@@ -47,6 +53,13 @@ def _url_argument(value: str) -> str:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
+def _file_argument(value: str) -> str:
+    try:
+        return validate_local_file(value)
+    except SourceError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from exc
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the Typspeed argument parser."""
     parser = argparse.ArgumentParser(
@@ -54,16 +67,25 @@ def build_parser() -> argparse.ArgumentParser:
         description="Typspeed — тренажёр скорости печати в терминале (символы в минуту).",
         epilog=(
             "Примеры: typspeed | typspeed -t 2 | typspeed -l ru | "
-            "typspeed -u https://example.com/article"
+            "typspeed -u https://example.com/article | typspeed -f ./text.txt"
         ),
     )
-    parser.add_argument(
+    source_group = parser.add_mutually_exclusive_group()
+    source_group.add_argument(
         "-u",
         "--url",
         metavar="URL",
         type=_url_argument,
         default=None,
         help="загрузить текст по http(s)-адресу на этот запуск",
+    )
+    source_group.add_argument(
+        "-f",
+        "--file",
+        metavar="ПУТЬ",
+        type=_file_argument,
+        default=None,
+        help="загрузить текст из локального файла на этот запуск",
     )
     parser.add_argument(
         "-t",
@@ -105,10 +127,13 @@ def apply_cli_overrides(
     stored: AppConfig,
     *,
     url: str | None = None,
+    file_path: str | None = None,
     duration: int | None = None,
     language: str | None = None,
 ) -> AppConfig:
     """Apply one-run CLI overrides on top of the stored configuration."""
+    if url is not None and file_path is not None:
+        raise ValueError("Нельзя одновременно указать URL и локальный файл.")
     effective = replace(stored)
     if duration is not None:
         effective.duration_seconds = validate_duration(duration)
@@ -117,6 +142,9 @@ def apply_cli_overrides(
     if url is not None:
         effective.source_mode = "url"
         effective.custom_url = url
+    if file_path is not None:
+        effective.source_mode = "file"
+        effective.custom_file = validate_local_file(file_path)
     return effective
 
 
@@ -128,6 +156,7 @@ def main(argv: Sequence[str] | None = None, *, config_path: Path | None = None) 
     effective = apply_cli_overrides(
         stored,
         url=args.url,
+        file_path=args.file,
         duration=args.time,
         language=args.language,
     )

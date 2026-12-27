@@ -141,7 +141,8 @@ LoadingPanel LoadingIndicator {
     color: $text-muted;
 }
 
-#url_input {
+#url_input,
+#file_input {
     width: 1fr;
     min-width: 12;
     height: 1;

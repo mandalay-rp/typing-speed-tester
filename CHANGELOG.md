@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-28
+
+### Added
+
+- Local text file source through the file path field in the UI (`Открыть`) and the `-f` / `--file` command-line option; paths may be absolute, relative, or start with `~`, and UTF-8 (with or without BOM) and UTF-16 with BOM files up to 2 MB are supported.
+- `custom_file` configuration key and `file` source mode; the saved URL and local file path are kept independently when switching sources.
+- `--url` and `--file` are mutually exclusive command-line options.
+
+### Changed
+
+- Error hints, source labels (`Файл · <file name>`), controls, documentation, and tests updated for the local file source.
+- Configuration persistence, one-run CLI overrides, source reloading (`F5`, `Новый текст`), and retry behaviour now cover local files.
+
 ## [0.1.4] - 2026-12-27
 
 ### Removed

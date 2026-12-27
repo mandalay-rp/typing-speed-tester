@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from pathlib import Path
 
 import httpx
 import pytest
@@ -17,13 +18,16 @@ from typspeed.texts import (
     TextDocument,
     clean_wikipedia_extract,
     extract_text_from_html,
+    fetch_file_text,
     fetch_url_text,
     fetch_wikipedia_text,
     normalize_text,
     required_chars,
     select_target,
     truncate_at_word,
+    validate_file_path,
     validate_language,
+    validate_local_file,
     validate_url,
     wikipedia_api_url,
 )
@@ -479,6 +483,123 @@ def test_fetch_url_text_validates_url_before_request() -> None:
     with make_client(handler) as client, pytest.raises(SourceError):
         fetch_url_text("ftp://example.com/text", client=client)
     assert called is False
+
+
+# ---------------------------------------------------------------------------
+# Local file loading
+# ---------------------------------------------------------------------------
+
+
+def test_validate_file_path_normalizes_and_expands_user(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    assert validate_file_path("  ~/texts/test.txt  ") == str(tmp_path / "texts" / "test.txt")
+    assert validate_file_path("notes/test.txt") == str(tmp_path / "notes" / "test.txt")
+
+
+@pytest.mark.parametrize("raw", ["", "   ", "bad\x00path"])
+def test_validate_file_path_rejects_invalid_paths(raw: str) -> None:
+    with pytest.raises(SourceError):
+        validate_file_path(raw)
+
+
+def test_validate_file_path_rejects_non_string() -> None:
+    with pytest.raises(SourceError):
+        validate_file_path(123)  # type: ignore[arg-type]
+
+
+def test_validate_local_file_requires_existing_regular_file(tmp_path: Path) -> None:
+    passage = tmp_path / "passage.txt"
+    passage.write_text("текст", encoding="utf-8")
+    assert validate_local_file(f" {passage} ") == str(passage)
+
+    with pytest.raises(SourceError, match="не найден"):
+        validate_local_file(str(tmp_path / "missing.txt"))
+    with pytest.raises(SourceError, match="не на файл"):
+        validate_local_file(str(tmp_path))
+
+
+def test_fetch_file_text_reads_normalizes_and_keeps_filename(tmp_path: Path) -> None:
+    passage = tmp_path / "passage.txt"
+    passage.write_text("  Ёлка — «тест»\n\n  Привет  ", encoding="utf-8")
+
+    document = fetch_file_text(str(passage))
+
+    assert document == TextDocument(text='Елка - "тест" Привет', title="passage.txt")
+    assert document.source_url is None
+
+
+def test_fetch_file_text_expands_user_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    passage = tmp_path / "tilde.txt"
+    passage.write_text("Текст из домашнего каталога", encoding="utf-8")
+
+    assert fetch_file_text("~/tilde.txt").text == "Текст из домашнего каталога"
+
+
+def test_fetch_file_text_supports_utf8_bom_and_utf16(tmp_path: Path) -> None:
+    utf8_bom = tmp_path / "bom.txt"
+    utf8_bom.write_bytes(b"\xef\xbb\xbf" + "Привет мир".encode())
+    assert fetch_file_text(str(utf8_bom)).text == "Привет мир"
+
+    utf16 = tmp_path / "utf16.txt"
+    utf16.write_bytes("Привет мир".encode("utf-16"))
+    assert fetch_file_text(str(utf16)).text == "Привет мир"
+
+
+def test_fetch_file_text_truncates_long_pool(tmp_path: Path) -> None:
+    passage = tmp_path / "long.txt"
+    passage.write_text(("слово " * 5000).strip(), encoding="utf-8")
+
+    document = fetch_file_text(str(passage))
+
+    assert len(document.text) <= POOL_MAX_CHARS
+    assert len(document.text) > POOL_MAX_CHARS - 10
+    assert not document.text.endswith("сло")
+
+
+def test_fetch_file_text_rejects_missing_and_directory(tmp_path: Path) -> None:
+    with pytest.raises(SourceError, match="не найден"):
+        fetch_file_text(str(tmp_path / "missing.txt"))
+    with pytest.raises(SourceError, match="не на файл"):
+        fetch_file_text(str(tmp_path))
+
+
+def test_fetch_file_text_rejects_oversized_file(tmp_path: Path) -> None:
+    passage = tmp_path / "big.txt"
+    passage.write_text("a" * 100, encoding="utf-8")
+
+    with pytest.raises(SourceError, match="слишком большой"):
+        fetch_file_text(str(passage), max_bytes=50)
+
+
+def test_fetch_file_text_rejects_binary_and_empty_content(tmp_path: Path) -> None:
+    binary = tmp_path / "binary.dat"
+    binary.write_bytes(b"abc\x00def")
+    with pytest.raises(SourceError, match="двоичные"):
+        fetch_file_text(str(binary))
+
+    empty = tmp_path / "empty.txt"
+    empty.write_text("  \n\t ", encoding="utf-8")
+    with pytest.raises(SourceError, match="текста"):
+        fetch_file_text(str(empty))
+
+
+def test_fetch_file_text_handles_read_errors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    passage = tmp_path / "passage.txt"
+    passage.write_text("текст", encoding="utf-8")
+
+    def fail_open(self: Path, *args: object, **kwargs: object) -> object:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(Path, "open", fail_open)
+
+    with pytest.raises(SourceError, match="Не удалось прочитать"):
+        fetch_file_text(str(passage))
 
 
 # ---------------------------------------------------------------------------

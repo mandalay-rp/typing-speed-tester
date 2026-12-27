@@ -15,6 +15,7 @@ from typspeed.config import AppConfig, load_config, save_config
 def test_parse_args_defaults() -> None:
     args = parse_args([])
     assert args.url is None
+    assert args.file is None
     assert args.time is None
     assert args.language is None
     assert not hasattr(args, "input_pane")
@@ -25,6 +26,19 @@ def test_parse_args_accepts_valid_overrides() -> None:
     assert args.time == 120
     assert args.language == "ru"
     assert args.url == "https://example.com/text"
+    assert args.file is None
+
+
+def test_parse_args_accepts_local_file(tmp_path: Path) -> None:
+    sample = tmp_path / "sample.txt"
+    sample.write_text("Текст для набора", encoding="utf-8")
+
+    args = parse_args(["--file", f"  {sample}  "])
+    assert args.file == str(sample)
+    assert args.url is None
+
+    short = parse_args(["-f", str(sample)])
+    assert short.file == str(sample)
 
 
 def test_parse_args_accepts_short_aliases() -> None:
@@ -32,6 +46,40 @@ def test_parse_args_accepts_short_aliases() -> None:
     assert args.time == 180
     assert args.language == "ru"
     assert args.url == "https://example.com/text"
+
+
+def test_parse_args_rejects_url_and_file_together(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sample = tmp_path / "sample.txt"
+    sample.write_text("Текст для набора", encoding="utf-8")
+
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args(["--url", "https://example.com/text", "--file", str(sample)])
+    assert exc_info.value.code == 2
+    assert "not allowed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_parse_args_rejects_empty_file(value: str, capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args(["--file", value])
+    assert exc_info.value.code == 2
+    assert "путь" in capsys.readouterr().err.lower()
+
+
+def test_parse_args_rejects_missing_file_and_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args(["--file", str(tmp_path / "missing.txt")])
+    assert exc_info.value.code == 2
+    assert "не найден" in capsys.readouterr().err.lower()
+
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args(["--file", str(tmp_path)])
+    assert exc_info.value.code == 2
+    assert "не на файл" in capsys.readouterr().err.lower()
 
 
 @pytest.mark.parametrize("flag", ["-i", "--input-pane"])
@@ -96,6 +144,8 @@ def test_help_option_lists_flags(capsys: pytest.CaptureFixture[str]) -> None:
     for flag in (
         "-u",
         "--url",
+        "-f",
+        "--file",
         "-t",
         "--time",
         "-l",
@@ -139,6 +189,30 @@ def test_apply_cli_overrides_only_changes_requested_fields() -> None:
     assert stored == AppConfig(60, "wikipedia", "https://saved.example/text")
 
 
+def test_apply_cli_overrides_supports_local_file(tmp_path: Path) -> None:
+    sample = tmp_path / "sample.txt"
+    sample.write_text("Текст для набора", encoding="utf-8")
+    stored = AppConfig(60, "wikipedia", "https://saved.example/text")
+
+    effective = apply_cli_overrides(stored, file_path=str(sample))
+
+    assert effective == AppConfig(
+        duration_seconds=60,
+        source_mode="file",
+        custom_url="https://saved.example/text",
+        language="en",
+        custom_file=str(sample),
+    )
+    assert stored == AppConfig(60, "wikipedia", "https://saved.example/text")
+
+    with pytest.raises(ValueError):
+        apply_cli_overrides(
+            stored,
+            url="https://cli.example/text",
+            file_path=str(sample),
+        )
+
+
 def test_apply_cli_overrides_rejects_invalid_duration() -> None:
     with pytest.raises(ValueError):
         apply_cli_overrides(AppConfig(), duration=45)
@@ -180,6 +254,40 @@ def test_main_applies_overrides_without_persisting_them(
     assert captured["config_path"] == path
     assert "show_input_pane" not in captured
     # No UI changes were made during startup, so the stored file is untouched.
+    assert load_config(path) == stored
+
+
+def test_main_applies_file_override_without_persisting_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "config.toml"
+    sample = tmp_path / "sample.txt"
+    sample.write_text("Текст для набора", encoding="utf-8")
+    stored = AppConfig(60, "wikipedia", "https://saved.example/text")
+    save_config(stored, path)
+
+    captured: dict[str, Any] = {}
+
+    class FakeApp:
+        def __init__(self, **kwargs: Any) -> None:
+            captured.update(kwargs)
+
+        def run(self) -> None:
+            captured["ran"] = True
+
+    monkeypatch.setattr("typspeed.app.TypspeedApp", FakeApp)
+
+    assert main(["--time", "2", "--file", str(sample)], config_path=path) == 0
+    assert captured["ran"] is True
+    assert captured["config"] == AppConfig(
+        duration_seconds=120,
+        source_mode="file",
+        custom_url="https://saved.example/text",
+        language="en",
+        custom_file=str(sample),
+    )
+    assert captured["saved_config"] == stored
+    assert captured["config_path"] == path
     assert load_config(path) == stored
 
 

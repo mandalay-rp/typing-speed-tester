@@ -29,9 +29,12 @@ from .config import (
 from .texts import (
     SourceError,
     TextDocument,
+    fetch_file_text,
     fetch_url_text,
     fetch_wikipedia_text,
     select_target,
+    validate_file_path,
+    validate_local_file,
     validate_url,
 )
 from .typing import (
@@ -45,6 +48,7 @@ from .typing import (
 )
 from .widgets import (
     ErrorPanel,
+    FileInput,
     HeaderBar,
     LoadingPanel,
     MouseButton,
@@ -56,6 +60,7 @@ from .widgets import (
 
 WikipediaLoader = Callable[[], Awaitable[TextDocument]]
 UrlLoader = Callable[[str], Awaitable[TextDocument]]
+FileLoader = Callable[[str], Awaitable[TextDocument]]
 Clock = Callable[[], float]
 
 NARROW_LAYOUT_WIDTH = 100
@@ -99,6 +104,7 @@ class TypspeedApp(App[None]):
         config_path: Path | None = None,
         wikipedia_loader: WikipediaLoader | None = None,
         url_loader: UrlLoader | None = None,
+        file_loader: FileLoader | None = None,
         clock: Clock = time.monotonic,
     ) -> None:
         super().__init__()
@@ -130,6 +136,15 @@ class TypspeedApp(App[None]):
 
             self._url_loader = _default_url_loader
 
+        if file_loader is not None:
+            self._file_loader: FileLoader = file_loader
+        else:
+
+            async def _default_file_loader(path: str) -> TextDocument:
+                return await asyncio.to_thread(fetch_file_text, path)
+
+            self._file_loader = _default_file_loader
+
         self._clock: Clock = clock
 
         self._session: TypingSession | None = None
@@ -140,6 +155,9 @@ class TypspeedApp(App[None]):
         self._last_attempt_mode = initial.source_mode
         self._last_attempt_url: str | None = (
             initial.custom_url if initial.source_mode == "url" else None
+        )
+        self._last_attempt_file: str | None = (
+            initial.custom_file if initial.source_mode == "file" else None
         )
         self._last_persist_source = False
         self._result_open = False
@@ -158,9 +176,11 @@ class TypspeedApp(App[None]):
         self._duration_value: Static
         self._controls_hint: Static
         self._url_input: UrlInput
+        self._file_input: FileInput
         self._time_down: Button
         self._time_up: Button
         self._load_button: Button
+        self._load_file_button: Button
         self._wiki_button: Button
         self._retry_button: Button
 
@@ -191,6 +211,10 @@ class TypspeedApp(App[None]):
                 yield Button("Загрузить", id="load_url", variant="primary", compact=True)
                 yield Button("Википедия", id="load_wiki", compact=True)
                 yield Button("Повторить", id="retry_load", variant="warning", compact=True)
+            with Horizontal(id="file_row", classes="controls_row"):
+                yield Static("Файл", classes="control_label")
+                yield FileInput(value=self.config.custom_file, id="file_input")
+                yield Button("Открыть", id="load_file", variant="primary", compact=True)
         yield Footer(show_command_palette=False)
 
     def on_mount(self) -> None:
@@ -204,9 +228,11 @@ class TypspeedApp(App[None]):
         self._duration_value = self.query_one("#duration_value", Static)
         self._controls_hint = self.query_one("#controls_hint", Static)
         self._url_input = self.query_one("#url_input", UrlInput)
+        self._file_input = self.query_one("#file_input", FileInput)
         self._time_down = self.query_one("#time_down", Button)
         self._time_up = self.query_one("#time_up", Button)
         self._load_button = self.query_one("#load_url", Button)
+        self._load_file_button = self.query_one("#load_file", Button)
         self._wiki_button = self.query_one("#load_wiki", Button)
         self._retry_button = self.query_one("#retry_load", Button)
         self._widgets_ready = True
@@ -228,10 +254,14 @@ class TypspeedApp(App[None]):
         if self._session is None:
             if self._is_loading:
                 return "Загрузка текста…"
-            return "Исправьте URL или нажмите «Повторить»" if wide else "Исправьте URL"
+            if self._last_attempt_mode == "url":
+                return "Исправьте URL или нажмите «Повторить»" if wide else "Исправьте URL"
+            if self._last_attempt_mode == "file":
+                return "Исправьте путь или нажмите «Повторить»" if wide else "Исправьте путь"
+            return "Нажмите «Повторить»" if wide else "Повторите"
         if self._is_loading:
             return "Загрузка текста…"
-        return "Печатайте, чтобы начать · Tab — URL" if wide else "Печатайте, чтобы начать"
+        return "Печатайте, чтобы начать · Tab — URL / файл" if wide else "Печатайте, чтобы начать"
 
     def _initialize(self) -> None:
         if self.config.source_mode == "url":
@@ -247,6 +277,18 @@ class TypspeedApp(App[None]):
                 )
                 return
             self._start_load("url", url, persist_source=False)
+        elif self.config.source_mode == "file":
+            try:
+                file_path = validate_local_file(self.config.custom_file)
+            except SourceError as exc:
+                self._set_load_error(
+                    str(exc),
+                    mode="file",
+                    file_path=self.config.custom_file,
+                    persist_source=False,
+                )
+                return
+            self._start_load("file", file_path, persist_source=False)
         else:
             self._start_load("wikipedia", None, persist_source=False)
 
@@ -282,6 +324,8 @@ class TypspeedApp(App[None]):
         title = self._document.title or "без названия"
         if self.config.source_mode == "url":
             return f"URL · {title}"
+        if self.config.source_mode == "file":
+            return f"Файл · {title}"
         return f"Wikipedia {self.config.language.upper()} · «{title}»"
 
     def _binding_state(self) -> tuple[object, ...]:
@@ -319,7 +363,9 @@ class TypspeedApp(App[None]):
         self._controls.display = controls_visible
         busy = self._is_loading or phase in {Phase.RUNNING, Phase.FINISHED}
         self._url_input.disabled = busy
+        self._file_input.disabled = busy
         self._load_button.disabled = busy
+        self._load_file_button.disabled = busy
         self._wiki_button.disabled = busy
 
         can_adjust = not busy and phase in {Phase.READY, Phase.ERROR}
@@ -402,7 +448,7 @@ class TypspeedApp(App[None]):
     def _start_load(
         self,
         mode: str,
-        url: str | None,
+        source: str | None,
         *,
         persist_source: bool,
     ) -> None:
@@ -411,20 +457,27 @@ class TypspeedApp(App[None]):
         self._is_loading = True
         self._load_error = None
         self._last_attempt_mode = mode
-        self._last_attempt_url = url if mode == "url" else None
+        self._last_attempt_url = source if mode == "url" else None
+        self._last_attempt_file = source if mode == "file" else None
         self._last_persist_source = persist_source
         self._refresh_all()
-        self._load_document(mode, url, persist_source)
+        self._load_document(mode, source, persist_source)
 
     @work(exclusive=True, group="load_text")
-    async def _load_document(self, mode: str, url: str | None, persist_source: bool) -> None:
+    async def _load_document(self, mode: str, source: str | None, persist_source: bool) -> None:
         try:
             if mode == "wikipedia":
                 document = await self._wikipedia_loader()
-            else:
-                if url is None:
+            elif mode == "url":
+                if source is None:
                     raise SourceError("Введите URL источника.")
-                document = await self._url_loader(url)
+                document = await self._url_loader(source)
+            elif mode == "file":
+                if source is None:
+                    raise SourceError("Укажите путь к локальному файлу.")
+                document = await self._file_loader(source)
+            else:
+                raise SourceError("Неизвестный источник текста.")
             target = select_target(document.text, self.config.duration_seconds)
             if not target:
                 raise SourceError("Источник не содержит текста для набора.")
@@ -435,13 +488,13 @@ class TypspeedApp(App[None]):
         except Exception as exc:  # noqa: BLE001 - unexpected loader failures must stay in the UI
             self._handle_load_failure(f"Не удалось загрузить текст: {exc}")
         else:
-            self._handle_load_success(document, mode, url, persist_source)
+            self._handle_load_success(document, mode, source, persist_source)
 
     def _handle_load_success(
         self,
         document: TextDocument,
         mode: str,
-        url: str | None,
+        source: str | None,
         persist_source: bool,
     ) -> None:
         self._is_loading = False
@@ -451,11 +504,16 @@ class TypspeedApp(App[None]):
             if mode == "wikipedia":
                 self.config.source_mode = "wikipedia"
                 self._saved_config.source_mode = "wikipedia"
-            elif url is not None:
+            elif mode == "url" and source is not None:
                 self.config.source_mode = "url"
-                self.config.custom_url = url
+                self.config.custom_url = source
                 self._saved_config.source_mode = "url"
-                self._saved_config.custom_url = url
+                self._saved_config.custom_url = source
+            elif mode == "file" and source is not None:
+                self.config.source_mode = "file"
+                self.config.custom_file = source
+                self._saved_config.source_mode = "file"
+                self._saved_config.custom_file = source
             self._persist_saved_config()
         self._target_text = select_target(document.text, self.config.duration_seconds)
         self._session = TypingSession(
@@ -473,11 +531,15 @@ class TypspeedApp(App[None]):
         if self.phase is Phase.ERROR:
             if self._last_attempt_mode == "url":
                 self._url_input.focus()
+            elif self._last_attempt_mode == "file":
+                self._file_input.focus()
             else:
                 self._retry_button.focus()
         elif self.phase is Phase.READY:
             if self._last_attempt_mode == "url":
                 self._url_input.focus()
+            elif self._last_attempt_mode == "file":
+                self._file_input.focus()
             else:
                 self._focus_workspace()
 
@@ -486,17 +548,24 @@ class TypspeedApp(App[None]):
         message: str,
         *,
         mode: str,
-        url: str | None,
+        url: str | None = None,
+        file_path: str | None = None,
         persist_source: bool,
         focus: bool = True,
     ) -> None:
         self._load_error = message
         self._last_attempt_mode = mode
         self._last_attempt_url = url
+        self._last_attempt_file = file_path
         self._last_persist_source = persist_source
         self._refresh_all()
         if focus and self._widgets_ready:
-            self._url_input.focus()
+            if mode == "file":
+                self._file_input.focus()
+            elif mode == "url":
+                self._url_input.focus()
+            else:
+                self._retry_button.focus()
 
     def _load_url_from_input(self, *, persist_source: bool) -> None:
         if self._is_loading or self.phase not in {Phase.READY, Phase.ERROR}:
@@ -514,6 +583,29 @@ class TypspeedApp(App[None]):
             return
         self._start_load("url", url, persist_source=persist_source)
 
+    def _normalized_file_input(self) -> str:
+        raw_value = self._file_input.value
+        try:
+            return validate_file_path(raw_value)
+        except SourceError:
+            return raw_value.strip()
+
+    def _load_file_from_input(self, *, persist_source: bool) -> None:
+        if self._is_loading or self.phase not in {Phase.READY, Phase.ERROR}:
+            return
+        raw_value = self._file_input.value
+        try:
+            file_path = validate_local_file(raw_value)
+        except SourceError as exc:
+            self._set_load_error(
+                str(exc),
+                mode="file",
+                file_path=self._normalized_file_input(),
+                persist_source=persist_source,
+            )
+            return
+        self._start_load("file", file_path, persist_source=persist_source)
+
     def _load_wikipedia_from_button(self) -> None:
         if self._is_loading or self.phase not in {Phase.READY, Phase.ERROR}:
             return
@@ -527,6 +619,11 @@ class TypspeedApp(App[None]):
             edited = current_value != (self._last_attempt_url or "")
             persist = True if edited else self._last_persist_source
             self._load_url_from_input(persist_source=persist)
+        elif self._last_attempt_mode == "file":
+            current_value = self._normalized_file_input()
+            edited = current_value != (self._last_attempt_file or "")
+            persist = True if edited else self._last_persist_source
+            self._load_file_from_input(persist_source=persist)
         else:
             self._start_load(
                 "wikipedia",
@@ -549,6 +646,18 @@ class TypspeedApp(App[None]):
                 )
                 return
             self._start_load("url", url, persist_source=False)
+        elif self.config.source_mode == "file":
+            try:
+                file_path = validate_local_file(self.config.custom_file)
+            except SourceError as exc:
+                self._set_load_error(
+                    str(exc),
+                    mode="file",
+                    file_path=self.config.custom_file,
+                    persist_source=False,
+                )
+                return
+            self._start_load("file", file_path, persist_source=False)
         else:
             self._start_load("wikipedia", None, persist_source=False)
 
@@ -718,6 +827,8 @@ class TypspeedApp(App[None]):
             self._adjust_duration(DURATION_STEP_SECONDS)
         elif button_id == "load_url":
             self._load_url_from_input(persist_source=True)
+        elif button_id == "load_file":
+            self._load_file_from_input(persist_source=True)
         elif button_id == "load_wiki":
             self._load_wikipedia_from_button()
         elif button_id == "retry_load":
@@ -729,6 +840,9 @@ class TypspeedApp(App[None]):
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if event.input is self._url_input:
             self._load_url_from_input(persist_source=True)
+            event.stop()
+        elif event.input is self._file_input:
+            self._load_file_from_input(persist_source=True)
             event.stop()
 
 

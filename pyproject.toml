@@ -1,7 +1,7 @@
 [project]
 name = "typing-speed-tester"
-version = "0.1.4"
-description = "Terminal typing speed tester with Net/Gross CPM, live accuracy, adjustable duration, and custom online text sources."
+version = "0.1.5"
+description = "Terminal typing speed tester with Net/Gross CPM, live accuracy, adjustable duration, and custom online and local text sources."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"

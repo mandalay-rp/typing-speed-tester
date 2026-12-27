@@ -1,11 +1,14 @@
-"""Fetching, cleaning, and slicing typing text from online sources."""
+"""Fetching, reading, cleaning, and slicing typing text from text sources."""
 
 from __future__ import annotations
 
 import math
+import os
 import re
+import stat
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
@@ -36,6 +39,7 @@ CHARS_PER_MINUTE_RESERVE = 900
 MAX_TARGET_CHARS = 9000
 POOL_MAX_CHARS = 20000
 MAX_URL_BYTES = 2_000_000
+MAX_FILE_BYTES = 2_000_000
 REQUEST_TIMEOUT_SECONDS = 10.0
 WIKIPEDIA_MAX_ATTEMPTS = 10
 
@@ -277,6 +281,36 @@ def validate_url(url: str) -> str:
     return candidate
 
 
+def validate_file_path(path: str) -> str:
+    """Validate a local source path and return an absolute, normalized path."""
+    if not isinstance(path, str):
+        raise SourceError("Укажите путь к локальному файлу.")
+    candidate = path.strip()
+    if not candidate:
+        raise SourceError("Укажите путь к локальному файлу.")
+    if "\x00" in candidate:
+        raise SourceError("Путь к файлу содержит недопустимый символ.")
+    try:
+        return os.path.abspath(os.path.expanduser(candidate))
+    except (OSError, RuntimeError, ValueError) as exc:
+        raise SourceError("Некорректный путь к файлу.") from exc
+
+
+def validate_local_file(path: str) -> str:
+    """Validate a local path and make sure it points to an existing file."""
+    candidate = validate_file_path(path)
+    file_path = Path(candidate)
+    try:
+        info = file_path.stat()
+    except FileNotFoundError as exc:
+        raise SourceError(f"Файл не найден: {candidate}.") from exc
+    except OSError as exc:
+        raise SourceError(f"Не удалось открыть файл: {exc.strerror or exc}.") from exc
+    if not stat.S_ISREG(info.st_mode):
+        raise SourceError("Путь указывает не на файл.")
+    return candidate
+
+
 def _simplify_character(char: str) -> str:
     replacement = _CHAR_REPLACEMENTS.get(char)
     if replacement is not None:
@@ -387,13 +421,18 @@ def select_target(text: str, duration_seconds: int) -> str:
     return truncate_at_word(cleaned, required_chars(duration_seconds))
 
 
-def _decode_body(data: bytes, header_charset: str | None) -> str:
+def _decode_body(
+    data: bytes,
+    header_charset: str | None,
+    *,
+    binary_message: str = "URL вернул двоичные данные, а не текст.",
+) -> str:
     if data.startswith(b"\xef\xbb\xbf"):
         return data.decode("utf-8-sig", errors="replace")
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", errors="replace")
     if b"\x00" in data[:4096]:
-        raise SourceError("URL вернул двоичные данные, а не текст.")
+        raise SourceError(binary_message)
 
     encoding = header_charset
     if not encoding:
@@ -494,6 +533,43 @@ def fetch_url_text(
     parsed = urlparse(final_url)
     title = parsed.hostname or parsed.netloc or urlparse(validated_url).netloc
     return TextDocument(text=text, title=title, source_url=final_url)
+
+
+def fetch_file_text(path: str, *, max_bytes: int = MAX_FILE_BYTES) -> TextDocument:
+    """Read a local plain-text file and return cleaned text for typing."""
+    validated = validate_file_path(path)
+    file_path = Path(validated)
+    try:
+        info = file_path.stat()
+    except FileNotFoundError as exc:
+        raise SourceError(f"Файл не найден: {validated}.") from exc
+    except OSError as exc:
+        raise SourceError(f"Не удалось открыть файл: {exc.strerror or exc}.") from exc
+    if not stat.S_ISREG(info.st_mode):
+        raise SourceError("Путь указывает не на файл.")
+    if info.st_size > max_bytes:
+        raise SourceError("Файл слишком большой (лимит 2 МБ).")
+    try:
+        with file_path.open("rb") as handle:
+            data = handle.read(max_bytes + 1)
+    except OSError as exc:
+        raise SourceError(f"Не удалось прочитать файл: {exc.strerror or exc}.") from exc
+    if len(data) > max_bytes:
+        raise SourceError("Файл слишком большой (лимит 2 МБ).")
+
+    decoded = _decode_body(
+        data,
+        None,
+        binary_message="Файл содержит двоичные данные, а не текст.",
+    )
+    text = normalize_text(decoded)
+    if not text:
+        raise SourceError("Файл не содержит текста для набора.")
+    return TextDocument(
+        text=truncate_at_word(text, POOL_MAX_CHARS),
+        title=file_path.name,
+        source_url=None,
+    )
 
 
 def _parse_wikipedia_pages(payload: object) -> list[dict[str, object]]:

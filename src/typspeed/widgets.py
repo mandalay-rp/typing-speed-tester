@@ -321,6 +321,19 @@ class UrlInput(Input):
         )
 
 
+class FileInput(Input):
+    """Local file path field used in the controls bar."""
+
+    def __init__(self, *, value: str = "", id: str | None = None) -> None:
+        super().__init__(
+            value=value,
+            placeholder="~/texts/test.txt",
+            select_on_focus=True,
+            compact=True,
+            id=id,
+        )
+
+
 class MouseButton(Button):
     """Clickable button that stays out of the Tab order.
 
@@ -347,7 +360,7 @@ class ErrorPanel(Vertical):
         yield Static("Не удалось загрузить текст", classes="error-title")
         yield Static("", id="error_message", classes="error-message")
         yield Static(
-            "Исправьте URL и нажмите «Загрузить» или повторите попытку.",
+            "Исправьте URL или путь к файлу и повторите попытку.",
             classes="error-hint",
         )
 

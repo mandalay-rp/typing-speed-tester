@@ -18,12 +18,18 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover - exercised on Python 3.10
     import tomli as tomllib
 
-from .texts import DEFAULT_LANGUAGE, SourceError, validate_language, validate_url
+from .texts import (
+    DEFAULT_LANGUAGE,
+    SourceError,
+    validate_file_path,
+    validate_language,
+    validate_url,
+)
 from .typing import DEFAULT_DURATION_SECONDS, validate_duration
 
 CONFIG_ENV_VAR = "TYPSPEED_CONFIG_DIR"
 CONFIG_FILENAME = "config.toml"
-SOURCE_MODES = ("wikipedia", "url")
+SOURCE_MODES = ("wikipedia", "url", "file")
 
 
 class ConfigError(Exception):
@@ -38,6 +44,7 @@ class AppConfig:
     source_mode: str = "wikipedia"
     custom_url: str = ""
     language: str = DEFAULT_LANGUAGE
+    custom_file: str = ""
 
 
 def sanitize_config(config: AppConfig) -> AppConfig:
@@ -53,13 +60,23 @@ def sanitize_config(config: AppConfig) -> AppConfig:
 
     mode = config.source_mode if config.source_mode in SOURCE_MODES else "wikipedia"
     custom_url = config.custom_url.strip() if isinstance(config.custom_url, str) else ""
+    custom_file = config.custom_file.strip() if isinstance(config.custom_file, str) else ""
     if mode == "url":
         try:
             custom_url = validate_url(custom_url)
         except SourceError:
             mode = "wikipedia"
+    elif mode == "file":
+        try:
+            custom_file = validate_file_path(custom_file)
+        except SourceError:
+            mode = "wikipedia"
     return AppConfig(
-        duration_seconds=duration, source_mode=mode, custom_url=custom_url, language=language
+        duration_seconds=duration,
+        source_mode=mode,
+        custom_url=custom_url,
+        language=language,
+        custom_file=custom_file,
     )
 
 
@@ -99,12 +116,15 @@ def load_config(path: Path | None = None) -> AppConfig:
     custom_url = raw_url if isinstance(raw_url, str) else ""
     raw_language = data.get("language", DEFAULT_LANGUAGE)
     language = raw_language if isinstance(raw_language, str) else DEFAULT_LANGUAGE
+    raw_file = data.get("custom_file", "")
+    custom_file = raw_file if isinstance(raw_file, str) else ""
     return sanitize_config(
         AppConfig(
             duration_seconds=duration,
             source_mode=mode,
             custom_url=custom_url,
             language=language,
+            custom_file=custom_file,
         )
     )
 
@@ -117,6 +137,7 @@ def save_config(config: AppConfig, path: Path | None = None) -> None:
         "duration_seconds": sanitized.duration_seconds,
         "source_mode": sanitized.source_mode,
         "custom_url": sanitized.custom_url,
+        "custom_file": sanitized.custom_file,
         "language": sanitized.language,
     }
     text = tomli_w.dumps(payload)

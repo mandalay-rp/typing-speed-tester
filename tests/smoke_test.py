@@ -43,9 +43,9 @@ def main() -> None:
         capture_output=True,
         text=True,
     )
-    for flag in ("--url", "--time", "--lang", "--version"):
+    for flag in ("--url", "--file", "--time", "--lang", "--version"):
         assert flag in help_result.stdout
-    for flag in ("-u", "-t", "-l", "-v"):
+    for flag in ("-u", "-f", "-t", "-l", "-v"):
         assert flag in help_result.stdout
     for flag in ("--input-pane", "-i"):
         assert flag not in help_result.stdout
