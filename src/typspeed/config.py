@@ -1,0 +1,123 @@
+"""Persistent TOML configuration for Typspeed."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import tomli_w
+from platformdirs import user_config_dir
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover - exercised on Python 3.10
+    import tomli as tomllib
+
+from .texts import SourceError, validate_url
+from .typing import DEFAULT_DURATION_SECONDS, validate_duration
+
+CONFIG_ENV_VAR = "TYPSPEED_CONFIG_DIR"
+CONFIG_FILENAME = "config.toml"
+SOURCE_MODES = ("wikipedia", "url")
+
+
+class ConfigError(Exception):
+    """Raised when configuration cannot be written."""
+
+
+@dataclass
+class AppConfig:
+    """User-adjustable Typspeed settings."""
+
+    duration_seconds: int = DEFAULT_DURATION_SECONDS
+    source_mode: str = "wikipedia"
+    custom_url: str = ""
+
+
+def sanitize_config(config: AppConfig) -> AppConfig:
+    """Return a safe copy of a configuration, falling back to defaults per field."""
+    try:
+        duration = validate_duration(config.duration_seconds)
+    except ValueError:
+        duration = DEFAULT_DURATION_SECONDS
+
+    mode = config.source_mode if config.source_mode in SOURCE_MODES else "wikipedia"
+    custom_url = config.custom_url.strip() if isinstance(config.custom_url, str) else ""
+    if mode == "url":
+        try:
+            custom_url = validate_url(custom_url)
+        except SourceError:
+            mode = "wikipedia"
+    return AppConfig(duration_seconds=duration, source_mode=mode, custom_url=custom_url)
+
+
+def config_dir() -> Path:
+    """Directory containing the Typspeed configuration file."""
+    override = os.environ.get(CONFIG_ENV_VAR, "").strip()
+    if override:
+        return Path(override).expanduser()
+    return Path(user_config_dir("typspeed", appauthor=False))
+
+
+def default_config_path() -> Path:
+    """Default path of the TOML configuration file."""
+    return config_dir() / CONFIG_FILENAME
+
+
+def load_config(path: Path | None = None) -> AppConfig:
+    """Load configuration, returning defaults for missing or invalid values."""
+    config_path = path if path is not None else default_config_path()
+    try:
+        raw = config_path.read_text(encoding="utf-8")
+        data: Any = tomllib.loads(raw)
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return AppConfig()
+    if not isinstance(data, dict):
+        return AppConfig()
+
+    raw_duration = data.get("duration_seconds", DEFAULT_DURATION_SECONDS)
+    duration = (
+        raw_duration
+        if isinstance(raw_duration, int) and not isinstance(raw_duration, bool)
+        else DEFAULT_DURATION_SECONDS
+    )
+    raw_mode = data.get("source_mode", "wikipedia")
+    mode = raw_mode if isinstance(raw_mode, str) else "wikipedia"
+    raw_url = data.get("custom_url", "")
+    custom_url = raw_url if isinstance(raw_url, str) else ""
+    return sanitize_config(
+        AppConfig(duration_seconds=duration, source_mode=mode, custom_url=custom_url)
+    )
+
+
+def save_config(config: AppConfig, path: Path | None = None) -> None:
+    """Atomically write configuration to disk."""
+    config_path = path if path is not None else default_config_path()
+    sanitized = sanitize_config(config)
+    payload = {
+        "duration_seconds": sanitized.duration_seconds,
+        "source_mode": sanitized.source_mode,
+        "custom_url": sanitized.custom_url,
+    }
+    text = tomli_w.dumps(payload)
+    temporary_name: str | None = None
+    try:
+        config_path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=".config-", suffix=".tmp", dir=str(config_path.parent), text=True
+        )
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(temporary_name, config_path)
+        temporary_name = None
+    except OSError as exc:
+        raise ConfigError(f"Не удалось сохранить настройки в {config_path}: {exc}") from exc
+    finally:
+        if temporary_name is not None:
+            with contextlib.suppress(OSError):
+                os.unlink(temporary_name)

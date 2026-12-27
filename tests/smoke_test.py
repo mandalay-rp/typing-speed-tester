@@ -1,0 +1,50 @@
+"""Smoke test executed against an installed wheel or source distribution.
+
+Run in an isolated environment, for example:
+    uv run --isolated --no-project --with dist/*.whl tests/smoke_test.py
+"""
+
+from __future__ import annotations
+
+import importlib.resources
+import subprocess
+import sys
+
+
+def main() -> None:
+    import typspeed
+    from typspeed.app import TypspeedApp
+    from typspeed.cli import build_parser
+
+    assert typspeed.__version__, "package version must be available"
+    assert TypspeedApp.TITLE == "Typspeed"
+    parser = build_parser()
+    assert parser.prog == "typspeed"
+
+    resource = importlib.resources.files("typspeed").joinpath("typspeed.tcss")
+    assert resource.is_file(), "typspeed.tcss must be packaged"
+    css = resource.read_text(encoding="utf-8")
+    assert "TypingWorkspace" in css
+    assert "ResultScreen" in css
+
+    version_result = subprocess.run(
+        [sys.executable, "-m", "typspeed", "--version"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert version_result.stdout.strip() == f"Typspeed {typspeed.__version__}"
+
+    help_result = subprocess.run(
+        [sys.executable, "-m", "typspeed", "--help"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    assert "--url" in help_result.stdout
+    assert "--time" in help_result.stdout
+    print(f"Smoke test passed for Typspeed {typspeed.__version__}")
+
+
+if __name__ == "__main__":
+    main()
