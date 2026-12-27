@@ -468,38 +468,6 @@ uv run --isolated --no-project --with dist/*.tar.gz tests/smoke_test.py
 `uv build --no-sources` produces a pure-Python wheel and a source distribution in `dist/`. The smoke test
 checks package metadata, the packaged CSS resource, `--version`, and `--help`.
 
-## Publishing to PyPI
-
-Releases are published manually from a local checkout; the GitHub Actions workflows do not publish packages or
-push commits. Before publishing:
-
-1. Update `CHANGELOG.md` and bump the version (for example with `uv version --bump patch` or
-   `uv version 0.1.0`). Commit the version change and the updated `uv.lock`, and push manually if needed.
-2. Run the checks and build the distributions:
-
-   ```bash
-   uv sync --locked
-   uv run ruff check .
-   uv run ruff format --check .
-   uv run pytest
-   uv build --no-sources
-   uv run --isolated --no-project --with dist/*.whl tests/smoke_test.py
-   uv run --isolated --no-project --with dist/*.tar.gz tests/smoke_test.py
-   ```
-
-3. Publish with `uv publish`. Pass a PyPI API token through `UV_PUBLISH_TOKEN` or another method supported by
-   `uv` (do not commit the token):
-
-   ```bash
-   UV_PUBLISH_TOKEN="pypi-..." uv publish
-   ```
-
-4. Verify the new release on <https://pypi.org/project/typing-speed-tester/> and optionally check a fresh
-   install: `uv tool install --force typing-speed-tester`, then `typspeed --version`.
-
-The PyPI long description is taken from `README.md` (English). `README.ru.md` is linked from it and rendered
-on GitHub.
-
 ## License
 
 Typspeed is released under the [MIT License](https://github.com/mandalay-rp/typing-speed-tester/blob/main/LICENSE).
