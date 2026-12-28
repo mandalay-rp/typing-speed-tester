@@ -7,9 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-28
+
 ### Added
 
+- Same-text continuation: continuing the same text from the results window starts the next run at the last typed position in the normalized source text instead of the beginning, advances through the text on repeated continuations, and wraps to the start after the end. The final input buffer determines the position, so `Backspace` moves it back while uncorrected mistakes still count as typed positions; changing the duration keeps the position, and reloading or switching sources resets it.
 - GitHub release workflow that verifies version tags, builds and smoke-tests the wheel and source distribution, and creates a GitHub release with the matching changelog entry and artifacts.
+
+### Changed
+
+- The results window's same-text action and button are now labelled `Продолжить` (still bound to `Ctrl+R`), and `Esc` / `Закрыть` also continue from the last typed position. Documentation and tests updated for continuation behaviour.
 
 ## [0.1.6] - 2026-12-28
 

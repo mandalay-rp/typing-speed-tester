@@ -45,6 +45,9 @@ same application in English and Russian.
   time, and character counts in the results window.
 - **Standard typing-test behaviour** — the timer starts on the first printable character, `Backspace`
   fixes mistakes, typos are allowed and highlighted, pasting is ignored, and `Esc` ends the test early.
+- **Continue from where you stopped** — continuing the same text from the results window starts the next
+  run at the last typed position in the document instead of the beginning, and wraps to the start after the
+  end of the text.
 - **Persistent settings** — duration, source mode, custom URL, local file path, and Wikipedia language are
   stored in a TOML configuration file.
 - **Python 3.10+**, managed with `uv`, with a CI matrix for Python 3.10–3.14.
@@ -161,7 +164,8 @@ The UI is in Russian; the English README refers to the labels as follows:
 | `Загрузить` | Load the URL from the URL field |
 | `Открыть` | Load the text from the local file path field |
 | `Википедия` | Load a new random Wikipedia article |
-| `Повторить` | Retry the last failed load or retry the same text in the results window |
+| `Повторить` | Retry the last failed load |
+| `Продолжить` | Continue the same text from the last typed position in the results window |
 | `Новый текст` / `Закрыть` | New text / close the results window |
 | `Верных` / `Нажатий` / `Текст` | Correct characters / printable keystrokes / target length in the results summary |
 
@@ -198,7 +202,7 @@ Wikipedia article.
 | Printable characters, including `Space` | Enter text. Spaces are significant and must be typed. |
 | `Backspace` | Delete the last typed character from the input buffer. |
 | `Esc` | Finish the test early and show the results using the actual elapsed time. |
-| `Ctrl+R` | Restart the test immediately with the same text and an empty input buffer. |
+| `Ctrl+R` | Restart the current target passage immediately from its beginning with an empty input buffer. |
 | `Ctrl+Q` | Quit Typspeed. |
 
 While a test is running, the time and source controls are hidden, pasting from the clipboard is ignored, and
@@ -209,9 +213,16 @@ While a test is running, the time and source controls are hidden, pasting from t
 | Control | Action |
 | --- | --- |
 | `Enter` | Close the results and load the next text from the current source. |
-| `Ctrl+R` | Close the results and retry the same text. |
-| `Esc` | Close the results and return to the same text, reset and ready to type. |
-| `Новый текст` / `Повторить` / `Закрыть` buttons | Mouse equivalents of `Enter` / `Ctrl+R` / `Esc`. |
+| `Ctrl+R` | Close the results and continue the same text from the last typed position. |
+| `Esc` | Close the results and continue the same text from the last typed position, ready to type. |
+| `Новый текст` / `Продолжить` / `Закрыть` buttons | Mouse equivalents of `Enter` / `Ctrl+R` / `Esc`. |
+
+The last typed position is the length of the final input buffer after any `Backspace` edits. Mistakes still
+count as typed characters because the cursor passed them. Each continuation starts a new target passage at
+that position in the normalized source text using the current duration's reserve. When the end of the loaded
+text is reached, continuation wraps back to its beginning. Changing the duration keeps the current
+continuation position; reloading or switching the source (`F5`, `Новый текст`, `Загрузить`, `Открыть`, or
+`Википедия`) starts the newly loaded text from the beginning.
 
 ## Text sources
 
@@ -302,16 +313,24 @@ per second):
 | 600 s | 9,000 characters |
 
 The target is cut at the nearest word boundary within that budget. Changing the duration re-slices the
-already loaded text without another network request. If a custom text is shorter than the selected duration
-(and therefore shorter than the reserve), the test finishes when the text is exhausted, and the actual
-elapsed time is used for all metrics. The built-in Wikipedia source accumulates enough text for a full
-10-minute test.
+already loaded text without another network request and keeps the current continuation position. If a custom
+text is shorter than the selected duration (and therefore shorter than the reserve), the test finishes when
+the text is exhausted, and the actual elapsed time is used for all metrics. The built-in Wikipedia source
+accumulates enough text for a full 10-minute test.
+
+When the same text is continued after a results window, the next target starts at the last typed position in
+the normalized pool and uses the same reserve rule from there. The final input buffer length determines the
+position, so `Backspace` moves it back while uncorrected mistakes still count as typed positions. If the
+position reaches the end of the pool, the next target starts again from the beginning.
 
 ### Reloading and switching sources
 
 - `F5` (ready state) and `Enter` / `Новый текст` (results window) reload the **current** source: a new random
   Wikipedia article, the current URL again, or the current local file read again. URL and file field contents
-  that were not submitted are not used.
+  that were not submitted are not used, and the continuation position resets to the beginning of the loaded
+  text.
+- `Ctrl+R` / `Продолжить` / `Esc` in the results window continue the currently loaded text from the last
+  typed position without reloading the source.
 - `Википедия` always loads a random Wikipedia article in the current language and switches the saved source
   mode to `wikipedia`.
 - `Загрузить` / `Enter` in the URL field loads the typed URL and switches the saved source mode to `url`.
@@ -401,8 +420,8 @@ When settings are written:
   loading a URL through the URL field, `Загрузить`, `Enter`, or an edited retry stores
   `source_mode = "url"` and the loaded URL in `custom_url`; loading a local file through the file field,
   `Открыть`, `Enter`, or an edited retry stores `source_mode = "file"` and the loaded path in `custom_file`.
-- Reloading the current source (`F5`, `Новый текст`), retrying the same text, and failed loads do not change
-  the saved settings.
+- Reloading the current source (`F5`, `Новый текст`), continuing the same text, and failed loads do not
+  change the saved settings.
 - `--time`, `--lang`, `--url`, and `--file` apply to the current run only and do not modify the file by
   themselves. If you later change only the duration in the UI, only `duration_seconds` is saved; CLI overrides
   for language, URL, or file path are not written. Explicitly loading a URL or local file, or switching to

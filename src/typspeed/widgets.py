@@ -380,7 +380,7 @@ class ResultScreen(ModalScreen[str]):
 
     BINDINGS = [
         Binding("enter", "new_text", "Новый текст"),
-        Binding("ctrl+r", "retry", "Повторить"),
+        Binding("ctrl+r", "retry", "Продолжить"),
         Binding("escape", "close", "Закрыть"),
     ]
 
@@ -426,10 +426,10 @@ class ResultScreen(ModalScreen[str]):
             yield Static(detail, id="result-detail")
             with Horizontal(id="result-buttons"):
                 yield MouseButton("Новый текст", id="result-new", variant="primary", compact=True)
-                yield MouseButton("Повторить", id="result-retry", compact=True)
+                yield MouseButton("Продолжить", id="result-retry", compact=True)
                 yield MouseButton("Закрыть", id="result-close", compact=True)
             yield Static(
-                "Enter — новый текст · Ctrl+R — повторить\nEsc — закрыть",
+                "Enter — новый текст · Ctrl+R — продолжить\nEsc — закрыть",
                 id="result-hint",
             )
 

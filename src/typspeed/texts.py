@@ -437,10 +437,30 @@ def truncate_at_word(text: str, limit: int) -> str:
     return result
 
 
-def select_target(text: str, duration_seconds: int) -> str:
-    """Select the target passage for a test duration from a cleaned text pool."""
+def select_target_from_normalized(
+    cleaned: str,
+    duration_seconds: int,
+    *,
+    offset: int = 0,
+) -> str:
+    """Select a target passage from normalized text starting at a character offset."""
+    if isinstance(offset, bool) or not isinstance(offset, int):
+        raise ValueError("Смещение должно быть целым числом.")
+    if offset < 0:
+        raise ValueError("Смещение не может быть отрицательным.")
+    if offset >= len(cleaned):
+        return ""
+    return truncate_at_word(cleaned[offset:], required_chars(duration_seconds))
+
+
+def select_target(text: str, duration_seconds: int, *, offset: int = 0) -> str:
+    """Select the target passage for a test duration from a cleaned text pool.
+
+    ``offset`` continues through the same normalized pool from the given
+    character position.
+    """
     cleaned = normalize_text(text)
-    return truncate_at_word(cleaned, required_chars(duration_seconds))
+    return select_target_from_normalized(cleaned, duration_seconds, offset=offset)
 
 
 def _decode_body(

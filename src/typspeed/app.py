@@ -32,7 +32,9 @@ from .texts import (
     fetch_file_text,
     fetch_url_text,
     fetch_wikipedia_text,
+    normalize_text,
     select_target,
+    select_target_from_normalized,
     validate_file_path,
     validate_local_file,
     validate_url,
@@ -149,6 +151,8 @@ class TypspeedApp(App[None]):
 
         self._session: TypingSession | None = None
         self._document: TextDocument | None = None
+        self._pool_text = ""
+        self._target_offset = 0
         self._target_text = ""
         self._is_loading = False
         self._load_error: str | None = None
@@ -394,6 +398,32 @@ class TypspeedApp(App[None]):
 
         self._controls_hint.update(self._hint_text())
 
+    def _select_target_at_progress(self) -> str:
+        if not self._pool_text:
+            return ""
+        if self._target_offset >= len(self._pool_text):
+            self._target_offset = 0
+        return select_target_from_normalized(
+            self._pool_text,
+            self.config.duration_seconds,
+            offset=self._target_offset,
+        )
+
+    def _advance_progress(self) -> None:
+        session = self._session
+        if session is None or not self._pool_text:
+            return
+        next_offset = self._target_offset + session.typed_length
+        self._target_offset = next_offset if next_offset < len(self._pool_text) else 0
+
+    def _reset_session_at_progress(self) -> None:
+        self._target_text = self._select_target_at_progress()
+        self._session = TypingSession(
+            self._target_text,
+            self.config.duration_seconds,
+            clock=self._clock,
+        )
+
     def _render_target_pane(self) -> None:
         session = self._session
         if session is None:
@@ -515,12 +545,9 @@ class TypspeedApp(App[None]):
                 self._saved_config.source_mode = "file"
                 self._saved_config.custom_file = source
             self._persist_saved_config()
-        self._target_text = select_target(document.text, self.config.duration_seconds)
-        self._session = TypingSession(
-            self._target_text,
-            self.config.duration_seconds,
-            clock=self._clock,
-        )
+        self._pool_text = normalize_text(document.text)
+        self._target_offset = 0
+        self._reset_session_at_progress()
         self._refresh_all()
         self._workspace.focus()
 
@@ -720,11 +747,8 @@ class TypspeedApp(App[None]):
         self._result_open = False
         if self._session is None:
             return
-        self._session = TypingSession(
-            self._target_text,
-            self.config.duration_seconds,
-            clock=self._clock,
-        )
+        self._advance_progress()
+        self._reset_session_at_progress()
         self._refresh_all()
         if action == "new":
             self._reload_current_source()
@@ -741,7 +765,7 @@ class TypspeedApp(App[None]):
         self._saved_config.duration_seconds = new_duration
         self._persist_saved_config()
         if self._document is not None:
-            self._target_text = select_target(self._document.text, new_duration)
+            self._target_text = self._select_target_at_progress()
             self._session = TypingSession(
                 self._target_text,
                 new_duration,

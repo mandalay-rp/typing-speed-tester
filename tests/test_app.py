@@ -529,6 +529,194 @@ async def test_results_ctrl_r_and_escape_retry_same_text_without_reloading(
         assert app.session.typed == ""
 
 
+async def test_continue_resumes_same_text_from_last_typed_position(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    wiki = SequenceLoader(DOC)
+    app = build_app(tmp_path, wiki, clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert app.session is not None
+        assert app.session.target == select_target(LONG_POOL, 60)
+
+        await pilot.press("a", "b", "c")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        assert "Ctrl+R — продолжить" in static_text(app, "#result-hint")
+        assert str(app.screen.query_one("#result-retry", Button).label) == "Продолжить"
+
+        await pilot.press("ctrl+r")
+        await pilot.pause()
+        assert not isinstance(app.screen, ResultScreen)
+        assert wiki.calls == 1
+        assert app.phase is Phase.READY
+        assert app.session.state is TestState.READY
+        assert app.session.target == select_target(LONG_POOL, 60, offset=3)
+        assert app.session.target.startswith("defghij klmnopqrst")
+        assert app.session.typed == ""
+        assert isinstance(app.focused, TypingWorkspace)
+
+        await pilot.press("d", "e", "f")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, ResultScreen)
+        assert wiki.calls == 1
+        assert app.phase is Phase.READY
+        assert app.session.target == select_target(LONG_POOL, 60, offset=6)
+        assert app.session.target.startswith("ghij klmnopqrst")
+        assert app.session.typed == ""
+
+
+async def test_continue_uses_final_buffer_and_counts_errors_as_typed(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    wiki = SequenceLoader(DOC)
+    app = build_app(tmp_path, wiki, clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("a", "b", "c", "backspace")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("ctrl+r")
+        await pilot.pause()
+        assert app.session is not None
+        assert app.session.target == select_target(LONG_POOL, 60, offset=2)
+        assert app.session.target.startswith("cdefghij klmnopqrst")
+
+        await pilot.press("z")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("ctrl+r")
+        await pilot.pause()
+        assert app.session.target == select_target(LONG_POOL, 60, offset=3)
+        assert app.session.target.startswith("defghij klmnopqrst")
+
+
+async def test_continue_after_timeout_advances_by_typed_characters(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    wiki = SequenceLoader(DOC)
+    app = build_app(tmp_path, wiki, clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("a", "b")
+        clock.advance(61.0)
+        app._on_timer()
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("ctrl+r")
+        await pilot.pause()
+        assert app.session is not None
+        assert app.session.target == select_target(LONG_POOL, 60, offset=2)
+        assert app.session.target.startswith("cdefghij klmnopqrst")
+
+
+async def test_continue_progress_survives_duration_change(tmp_path: Path, fake_clock: Any) -> None:
+    clock = fake_clock()
+    wiki = SequenceLoader(DOC)
+    app = build_app(tmp_path, wiki, clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("a", "b", "c")
+        await pilot.press("escape")
+        await pilot.pause()
+        await pilot.press("ctrl+r")
+        await pilot.pause()
+        assert app.session is not None
+        assert app.session.target == select_target(LONG_POOL, 60, offset=3)
+
+        await pilot.press("right")
+        await pilot.pause()
+        assert app.config.duration_seconds == 90
+        assert app.session.duration_seconds == 90
+        assert app.session.target == select_target(LONG_POOL, 90, offset=3)
+        assert app.session.typed == ""
+        assert isinstance(app.focused, TypingWorkspace)
+
+        await pilot.press("left")
+        await pilot.pause()
+        assert app.session.duration_seconds == 60
+        assert app.session.target == select_target(LONG_POOL, 60, offset=3)
+
+
+async def test_new_text_and_f5_reload_reset_continue_progress(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    wiki = SequenceLoader(DOC, ALT_DOC, DOC)
+    app = build_app(tmp_path, wiki, clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("a", "b", "c")
+        await pilot.press("escape")
+        await pilot.pause()
+        await pilot.press("ctrl+r")
+        await pilot.pause()
+        assert app.session is not None
+        assert app.session.target == select_target(LONG_POOL, 60, offset=3)
+
+        await pilot.press("d", "e", "f")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert wiki.calls == 2
+        assert app.document == ALT_DOC
+        assert app.session is not None
+        assert app.session.target == select_target(ALT_POOL, 60)
+        assert app.session.typed == ""
+
+        await pilot.press("a")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, ResultScreen)
+        assert app.session is not None
+        assert app.session.target == select_target(ALT_POOL, 60, offset=1)
+
+        await pilot.press("f5")
+        await settle(app, pilot)
+        assert wiki.calls == 3
+        assert app.document == DOC
+        assert app.session is not None
+        assert app.session.target == select_target(LONG_POOL, 60)
+
+
+async def test_continue_position_is_kept_when_new_text_load_fails(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    wiki = SequenceLoader(DOC, SourceError("Сервис недоступен."))
+    app = build_app(tmp_path, wiki, clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("a", "b", "c")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert wiki.calls == 2
+        assert app.document == DOC
+        assert app.phase is Phase.READY
+        assert app.session is not None
+        assert app.session.target == select_target(LONG_POOL, 60, offset=3)
+        assert app._notice.display is True
+        assert "Сервис недоступен." in notice_text(app)
+
+
 async def test_result_modal_buttons_work_with_mouse(tmp_path: Path, fake_clock: Any) -> None:
     clock = fake_clock()
     wiki = SequenceLoader(SHORT_DOC, NEXT_DOC)

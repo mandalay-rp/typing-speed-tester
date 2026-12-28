@@ -25,6 +25,7 @@ from typspeed.texts import (
     normalize_text,
     required_chars,
     select_target,
+    select_target_from_normalized,
     truncate_at_word,
     validate_file_path,
     validate_language,
@@ -218,6 +219,23 @@ def test_select_target_for_ten_minutes() -> None:
     assert len(target) > 8000
     assert source.startswith(target)
     assert source[len(target)] == " "
+
+
+def test_select_target_with_offset_continues_from_exact_position() -> None:
+    source = ("abcdefghij klmnopqrst " * 80).strip()
+    normalized = normalize_text(source)
+    continued = select_target(source, 30, offset=3)
+    assert continued == select_target_from_normalized(normalized, 30, offset=3)
+    assert continued.startswith("defghij klmnopqrst")
+    assert len(continued) <= required_chars(30)
+    assert select_target(source, 30, offset=len(normalized)) == ""
+    assert select_target("  ab—cd  ", 60, offset=3) == "cd"
+
+
+@pytest.mark.parametrize("offset", [-1, True, 1.5, "3"])
+def test_select_target_rejects_invalid_offset(offset: object) -> None:
+    with pytest.raises(ValueError):
+        select_target("abcdef", 60, offset=offset)  # type: ignore[arg-type]
 
 
 # ---------------------------------------------------------------------------
