@@ -7,6 +7,7 @@ import time
 import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
+from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
 
@@ -26,6 +27,15 @@ from .config import (
     sanitize_config,
     save_config,
 )
+from .stats import (
+    AttemptRecord,
+    StatsError,
+    append_attempt,
+    load_stats,
+    save_stats,
+    stats_path_for_config,
+    utc_timestamp,
+)
 from .texts import (
     SourceError,
     TextDocument,
@@ -44,6 +54,8 @@ from .typing import (
     DURATION_STEP_SECONDS,
     MAX_DURATION_SECONDS,
     MIN_DURATION_SECONDS,
+    FinishReason,
+    Metrics,
     TestState,
     TypingSession,
     format_clock,
@@ -55,6 +67,7 @@ from .widgets import (
     LoadingPanel,
     MouseButton,
     ResultScreen,
+    StatsScreen,
     TypingPane,
     TypingWorkspace,
     UrlInput,
@@ -64,6 +77,7 @@ WikipediaLoader = Callable[[], Awaitable[TextDocument]]
 UrlLoader = Callable[[str], Awaitable[TextDocument]]
 FileLoader = Callable[[str], Awaitable[TextDocument]]
 Clock = Callable[[], float]
+WallClock = Callable[[], datetime]
 
 NARROW_LAYOUT_WIDTH = 100
 COMPACT_HINT_WIDTH = 76
@@ -92,6 +106,7 @@ class TypspeedApp(App[None]):
         Binding("escape", "finish_early", "Завершить тест", key_display="Esc"),
         Binding("escape", "leave_url_input", "К печати", key_display="Esc"),
         Binding("ctrl+r", "restart_test", "Заново", key_display="Ctrl+R"),
+        Binding("f2", "show_stats", "Статистика", key_display="F2"),
         Binding("f5", "new_text", "Другой текст", key_display="F5"),
         Binding("left", "duration_down", "−30 с", key_display="←"),
         Binding("right", "duration_up", "+30 с", key_display="→"),
@@ -108,9 +123,18 @@ class TypspeedApp(App[None]):
         url_loader: UrlLoader | None = None,
         file_loader: FileLoader | None = None,
         clock: Clock = time.monotonic,
+        stats_path: Path | None = None,
+        wall_clock: WallClock | None = None,
     ) -> None:
         super().__init__()
         self._config_path = config_path if config_path is not None else default_config_path()
+        self._stats_path = (
+            stats_path if stats_path is not None else stats_path_for_config(self._config_path)
+        )
+        self._stats: tuple[AttemptRecord, ...] = load_stats(self._stats_path)
+        self._wall_clock: WallClock = (
+            wall_clock if wall_clock is not None else (lambda: datetime.now(timezone.utc))
+        )
         initial = (
             sanitize_config(replace(config))
             if config is not None
@@ -322,6 +346,16 @@ class TypspeedApp(App[None]):
         """Currently loaded text document."""
         return self._document
 
+    @property
+    def stats(self) -> tuple[AttemptRecord, ...]:
+        """Stored completed tests, oldest first."""
+        return self._stats
+
+    @property
+    def stats_path(self) -> Path:
+        """Path of the local statistics file."""
+        return self._stats_path
+
     def _source_label(self) -> str:
         if self._document is None:
             return ""
@@ -453,15 +487,18 @@ class TypspeedApp(App[None]):
                 time_metric,
                 ("Net CPM", "—", "dim"),
                 ("Точность", "—", "dim"),
+                ("Прогресс", "—", "dim"),
             ]
         else:
             snapshot = session.metrics()
             time_value = format_clock(session.remaining_seconds())
             time_style = "bold yellow" if session.state is TestState.RUNNING else "bold"
+            progress = max(0, min(100, int(round(snapshot.progress * 100))))
             metrics = [
                 ("Осталось", time_value, time_style),
                 ("Net CPM", str(int(round(snapshot.net_cpm))), "bold green"),
                 ("Точность", f"{snapshot.accuracy:.1f}%", "bold cyan"),
+                ("Прогресс", f"{progress}%", "bold magenta"),
             ]
         self._header.set_content(source, metrics)
 
@@ -737,11 +774,33 @@ class TypspeedApp(App[None]):
         self._result_open = True
         metrics = session.metrics()
         reason = session.finish_reason
+        self._record_attempt(metrics, reason)
         self._refresh_all()
         self.push_screen(
             ResultScreen(metrics, reason),
             callback=self._on_result_closed,
         )
+
+    def _record_attempt(self, metrics: Metrics, reason: FinishReason | None) -> None:
+        attempt = AttemptRecord(
+            completed_at=utc_timestamp(self._wall_clock()),
+            source=self._source_label(),
+            finish_reason=reason.value if reason is not None else "",
+            duration_seconds=self.config.duration_seconds,
+            elapsed_seconds=metrics.elapsed_seconds,
+            net_cpm=metrics.net_cpm,
+            gross_cpm=metrics.gross_cpm,
+            accuracy=metrics.accuracy,
+            typed_total=metrics.typed_total,
+            correct_final=metrics.correct_final,
+            typed_final=metrics.typed_final,
+            target_length=metrics.target_length,
+        )
+        self._stats = append_attempt(self._stats, attempt)
+        try:
+            save_stats(self._stats, self._stats_path)
+        except StatsError as exc:
+            self.notify(str(exc), severity="warning", timeout=6)
 
     def _on_result_closed(self, action: str | None) -> None:
         self._result_open = False
@@ -793,6 +852,12 @@ class TypspeedApp(App[None]):
             )
         if action == "restart_test":
             return phase is Phase.RUNNING
+        if action == "show_stats":
+            return (
+                not loading
+                and phase is not Phase.RUNNING
+                and not isinstance(self.screen, StatsScreen)
+            )
         if action == "new_text":
             return phase is Phase.READY and not loading
         if action in {"duration_down", "duration_up"}:
@@ -830,6 +895,11 @@ class TypspeedApp(App[None]):
         )
         self._refresh_all()
         self._focus_workspace()
+
+    def action_show_stats(self) -> None:
+        if self._is_loading or self.phase is Phase.RUNNING or isinstance(self.screen, StatsScreen):
+            return
+        self.push_screen(StatsScreen(self._stats))
 
     def action_new_text(self) -> None:
         if self.phase is Phase.READY and not self._is_loading:

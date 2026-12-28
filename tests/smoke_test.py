@@ -15,6 +15,7 @@ def main() -> None:
     import typspeed
     from typspeed.app import TypspeedApp
     from typspeed.cli import build_parser
+    from typspeed.stats import load_stats, save_stats
 
     assert typspeed.__version__, "package version must be available"
     assert TypspeedApp.TITLE == "Typspeed"
@@ -26,8 +27,11 @@ def main() -> None:
     css = resource.read_text(encoding="utf-8")
     assert "TypingWorkspace" in css
     assert "ResultScreen" in css
+    assert "StatsScreen" in css
     assert "#input_pane" not in css
     assert "two-panes" not in css
+    assert callable(load_stats)
+    assert callable(save_stats)
 
     version_result = subprocess.run(
         [sys.executable, "-m", "typspeed", "--version"],

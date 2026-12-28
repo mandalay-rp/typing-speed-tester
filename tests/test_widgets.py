@@ -5,6 +5,7 @@ from __future__ import annotations
 from rich.segment import Segment
 from rich.style import Style
 
+from typspeed.stats import AttemptRecord
 from typspeed.widgets import (
     CURSOR_STYLE,
     TARGET_CORRECT_STYLE,
@@ -12,6 +13,8 @@ from typspeed.widgets import (
     TARGET_ERROR_STYLE,
     TARGET_UNTYPED_STYLE,
     WrappedLine,
+    build_history_lines,
+    build_progress_lines,
     build_target_strip,
     locate_position,
     wrap_indices,
@@ -91,3 +94,48 @@ def test_target_strip_marks_wrong_space_with_background_and_keeps_matching_lette
 def test_strip_segments_compare_equal_to_expected_segment_objects() -> None:
     strip = build_target_strip(WrappedLine(0, 1), "a", "", 0, True, 1)
     assert strip._segments == [Segment("a", CURSOR_STYLE)]
+
+
+def attempt(number: int, *, source: str = "Wikipedia EN · «Test»") -> AttemptRecord:
+    return AttemptRecord(
+        completed_at=f"2026-12-28T10:0{number}:00+00:00",
+        source=source,
+        finish_reason="time",
+        duration_seconds=60,
+        elapsed_seconds=60.0,
+        net_cpm=100.0 + number * 10.0,
+        gross_cpm=110.0 + number * 10.0,
+        accuracy=90.0 + number,
+        typed_total=100 + number,
+        correct_final=90 + number,
+        typed_final=90 + number,
+        target_length=900,
+    )
+
+
+def test_progress_lines_empty_and_scaled_bars() -> None:
+    assert build_progress_lines(()).plain == "Пока нет данных для графика."
+
+    attempts = tuple(attempt(index) for index in range(1, 5))
+    lines = build_progress_lines(attempts, limit=3, bar_width=10).plain.splitlines()
+    assert len(lines) == 3
+    assert lines[0].startswith("#  2 ")
+    assert "120.0" in lines[0]
+    assert "█" * 9 + "░" * 1 in lines[0]
+    assert lines[-1].startswith("#  4 ")
+    assert "140.0" in lines[-1]
+    assert "█" * 10 in lines[-1]
+    assert "94.0%" in lines[-1]
+
+
+def test_history_lines_are_newest_first_and_truncate_sources() -> None:
+    attempts = tuple(
+        attempt(index, source="Очень длинное название источника") for index in range(1, 4)
+    )
+    lines = build_history_lines(attempts, limit=2, source_width=12).plain.splitlines()
+    assert lines[0].startswith("  №")
+    assert "Источник" in lines[0]
+    assert lines[1].lstrip().startswith("3 ")
+    assert lines[2].lstrip().startswith("2 ")
+    assert "Очень длинн…" in lines[1]
+    assert len(lines) == 3

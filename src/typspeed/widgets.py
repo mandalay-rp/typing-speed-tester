@@ -12,7 +12,7 @@ from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Container, Grid, Horizontal, Vertical
+from textual.containers import Container, Grid, Horizontal, Vertical, VerticalScroll
 from textual.geometry import Size
 from textual.screen import ModalScreen
 from textual.scroll_view import ScrollView
@@ -20,6 +20,13 @@ from textual.strip import Strip
 from textual.widget import Widget
 from textual.widgets import Button, Input, LoadingIndicator, Static
 
+from .stats import (
+    AttemptRecord,
+    format_attempt_time,
+    format_cpm_delta,
+    format_total_time,
+    summarize_attempts,
+)
 from .typing import FinishReason, Metrics, format_accuracy, format_cpm, format_elapsed
 
 # ---------------------------------------------------------------------------
@@ -368,11 +375,209 @@ class ErrorPanel(Vertical):
         self.query_one("#error_message", Static).update(message)
 
 
+def build_progress_lines(
+    attempts: Sequence[AttemptRecord],
+    *,
+    limit: int = 8,
+    bar_width: int = 18,
+) -> Text:
+    """Render a compact bar chart of recent Net CPM results."""
+    recent = list(attempts[-limit:])
+    if not recent:
+        return Text("Пока нет данных для графика.", style="dim")
+    peak = max(attempt.net_cpm for attempt in recent)
+    first_number = len(attempts) - len(recent) + 1
+    lines = Text()
+    for offset, attempt in enumerate(recent):
+        if offset:
+            lines.append("\n")
+        number = first_number + offset
+        timestamp = format_attempt_time(attempt.completed_at)
+        lines.append(f"#{number:>3} ", style="dim")
+        lines.append(f"{timestamp:<11} ", style="dim")
+        cpm_style = "bold green" if peak > 0 and attempt.net_cpm == peak else None
+        lines.append(f"{format_cpm(attempt.net_cpm):>6} ", style=cpm_style)
+        if peak > 0:
+            filled = int(round(attempt.net_cpm / peak * bar_width))
+            if attempt.net_cpm > 0:
+                filled = max(1, filled)
+            filled = min(bar_width, filled)
+        else:
+            filled = 0
+        lines.append("█" * filled, style="green")
+        lines.append("░" * (bar_width - filled), style="dim")
+        lines.append(f"  {format_accuracy(attempt.accuracy):>6}", style="cyan")
+        lines.append(f"  {format_elapsed(attempt.elapsed_seconds):>8}", style="dim")
+    return lines
+
+
+def build_history_lines(
+    attempts: Sequence[AttemptRecord],
+    *,
+    limit: int = 10,
+    source_width: int = 26,
+) -> Text:
+    """Render recent attempts as a compact, newest-first text table."""
+    recent = list(attempts[-limit:])
+    lines = Text()
+    lines.append(
+        f"{'№':>3}  {'Дата':<11}  {'Net CPM':>7}  {'Точн.':>6}  Источник",
+        style="dim",
+    )
+    for position, attempt in enumerate(reversed(recent)):
+        number = len(attempts) - position
+        timestamp = format_attempt_time(attempt.completed_at)
+        source = Text(attempt.source or "—")
+        source.truncate(source_width, overflow="ellipsis")
+        lines.append("\n")
+        lines.append(f"{number:>3}  ", style="dim")
+        lines.append(f"{timestamp:<11}  ", style="dim")
+        lines.append(f"{format_cpm(attempt.net_cpm):>7}  ", style="green")
+        lines.append(f"{format_accuracy(attempt.accuracy):>6}  ", style="cyan")
+        lines.append_text(source)
+    return lines
+
+
 _REASON_TEXT = {
     FinishReason.TIME: "Время вышло",
     FinishReason.TEXT_COMPLETE: "Текст набран до конца",
     FinishReason.MANUAL: "Тест завершён досрочно",
 }
+
+
+class StatsScreen(ModalScreen[None]):
+    """Modal window with aggregate statistics, progress chart, and history."""
+
+    BINDINGS = [
+        Binding("escape", "close", "Закрыть"),
+        Binding("f2", "close", "Закрыть", show=False),
+    ]
+
+    def __init__(self, attempts: Sequence[AttemptRecord]) -> None:
+        super().__init__()
+        self._attempts = tuple(attempts)
+
+    def _layout_widths(self) -> tuple[int, int]:
+        try:
+            terminal_width = self.app.size.width
+        except Exception:  # pragma: no cover - defensive before the app is ready
+            terminal_width = 120
+        if terminal_width <= 0:
+            terminal_width = 120
+        card_width = min(88, max(20, int(terminal_width * 0.94)))
+        usable_width = max(16, card_width - 8)
+        bar_width = max(4, min(18, usable_width - 42))
+        source_width = max(0, min(36, usable_width - 35))
+        return bar_width, source_width
+
+    def compose(self) -> ComposeResult:
+        summary = summarize_attempts(self._attempts)
+        bar_width, source_width = self._layout_widths()
+        with Vertical(id="stats-card"):
+            yield Static("Статистика и прогресс", id="stats-title")
+            if not self._attempts:
+                with VerticalScroll(id="stats-scroll"):
+                    yield Static("Пока нет завершённых тестов.", id="stats-empty")
+                    yield Static(
+                        "Завершите первый тест — здесь появятся сводка, "
+                        "график прогресса и история результатов.",
+                        id="stats-empty-hint",
+                    )
+            else:
+                yield Static(
+                    f"Сохранено тестов: {summary.count} · данные хранятся локально",
+                    id="stats-subtitle",
+                )
+                with VerticalScroll(id="stats-scroll"):
+                    with Grid(id="stats-summary"):
+                        yield self._metric_card(
+                            "Тестов",
+                            str(summary.count),
+                            "stats-count",
+                        )
+                        yield self._metric_card(
+                            "Время",
+                            format_total_time(summary.total_seconds),
+                            "stats-total-time",
+                        )
+                        yield self._metric_card(
+                            "Средний Net CPM",
+                            format_cpm(summary.average_net_cpm),
+                            "stats-average-net",
+                        )
+                        yield self._metric_card(
+                            "Лучший Net CPM",
+                            format_cpm(summary.best_net_cpm),
+                            "stats-best-net",
+                        )
+                        yield self._metric_card(
+                            "Средняя точность",
+                            format_accuracy(summary.average_accuracy),
+                            "stats-average-accuracy",
+                        )
+                        progress_delta = summary.net_cpm_change_previous
+                        if progress_delta is None:
+                            progress_class = "neutral"
+                        elif progress_delta > 0:
+                            progress_class = "positive"
+                        elif progress_delta < 0:
+                            progress_class = "negative"
+                        else:
+                            progress_class = "neutral"
+                        yield self._metric_card(
+                            "Динамика",
+                            format_cpm_delta(progress_delta),
+                            "stats-progress",
+                            extra_class=progress_class,
+                        )
+                    yield Static("Динамика Net CPM", classes="stats-section-title")
+                    yield Static(
+                        build_progress_lines(self._attempts, bar_width=bar_width),
+                        id="stats-chart",
+                        classes="stats-chart",
+                    )
+                    if summary.count < 2 or summary.net_cpm_change_first is None:
+                        trend = "Пройдите ещё один тест, чтобы увидеть прогресс."
+                    else:
+                        trend = (
+                            "К прошлому тесту: "
+                            f"{format_cpm_delta(summary.net_cpm_change_previous)} · "
+                            "к первому: "
+                            f"{format_cpm_delta(summary.net_cpm_change_first)}"
+                        )
+                    yield Static(trend, id="stats-trend", classes="stats-trend")
+                    yield Static("Последние результаты", classes="stats-section-title")
+                    yield Static(
+                        build_history_lines(self._attempts, source_width=source_width),
+                        id="stats-history",
+                        classes="stats-history",
+                    )
+            with Horizontal(id="stats-buttons"):
+                yield MouseButton("Закрыть", id="stats-close", compact=True)
+            yield Static("Esc или F2 — закрыть", id="stats-hint")
+
+    @staticmethod
+    def _metric_card(
+        label: str,
+        value: str,
+        value_id: str,
+        *,
+        extra_class: str = "",
+    ) -> Vertical:
+        value_class = "metric-value" if not extra_class else f"metric-value {extra_class}"
+        return Vertical(
+            Static(label, classes="metric-label"),
+            Static(value, id=value_id, classes=value_class),
+            classes="metric-card",
+        )
+
+    def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "stats-close":
+            event.stop()
+            self.dismiss(None)
+
+    def action_close(self) -> None:
+        self.dismiss(None)
 
 
 class ResultScreen(ModalScreen[str]):
@@ -381,6 +586,7 @@ class ResultScreen(ModalScreen[str]):
     BINDINGS = [
         Binding("enter", "new_text", "Новый текст"),
         Binding("ctrl+r", "retry", "Продолжить"),
+        Binding("f2", "show_stats", "Статистика"),
         Binding("escape", "close", "Закрыть"),
     ]
 
@@ -419,21 +625,28 @@ class ResultScreen(ModalScreen[str]):
                         id="result-time",
                         classes="metric-value",
                     )
+            progress_percent = max(0, min(100, int(round(metrics.progress * 100))))
             detail = (
                 f"Верных: {metrics.correct_final} из {metrics.typed_final} · "
-                f"Нажатий: {metrics.typed_total} · Текст: {metrics.target_length}"
+                f"Нажатий: {metrics.typed_total} · Текст: {metrics.target_length} · "
+                f"Прогресс: {progress_percent}%"
             )
             yield Static(detail, id="result-detail")
             with Horizontal(id="result-buttons"):
                 yield MouseButton("Новый текст", id="result-new", variant="primary", compact=True)
                 yield MouseButton("Продолжить", id="result-retry", compact=True)
+                yield MouseButton("Статистика", id="result-stats", compact=True)
                 yield MouseButton("Закрыть", id="result-close", compact=True)
             yield Static(
-                "Enter — новый текст · Ctrl+R — продолжить\nEsc — закрыть",
+                "Enter — новый текст · Ctrl+R — продолжить\nF2 — статистика · Esc — закрыть",
                 id="result-hint",
             )
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
+        if event.button.id == "result-stats":
+            event.stop()
+            self.action_show_stats()
+            return
         actions = {
             "result-new": "new",
             "result-retry": "retry",
@@ -449,6 +662,11 @@ class ResultScreen(ModalScreen[str]):
 
     def action_retry(self) -> None:
         self.dismiss("retry")
+
+    def action_show_stats(self) -> None:
+        show_stats = getattr(self.app, "action_show_stats", None)
+        if callable(show_stats):
+            show_stats()
 
     def action_close(self) -> None:
         self.dismiss("close")

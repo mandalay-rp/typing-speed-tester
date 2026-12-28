@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -12,11 +13,13 @@ from textual.widgets import Button, Static
 
 from typspeed.app import Phase, TypspeedApp
 from typspeed.config import AppConfig, load_config
+from typspeed.stats import AttemptRecord, load_stats, save_stats
 from typspeed.texts import SourceError, TextDocument, select_target
 from typspeed.typing import FinishReason, TestState
 from typspeed.widgets import (
     FileInput,
     ResultScreen,
+    StatsScreen,
     TypingWorkspace,
     UrlInput,
     locate_position,
@@ -107,6 +110,8 @@ def build_app(
     config: AppConfig | None = None,
     saved_config: AppConfig | None = None,
     clock: Callable[[], float] | None = None,
+    stats_path: Path | None = None,
+    wall_clock: Callable[[], datetime] | None = None,
 ) -> TypspeedApp:
     return TypspeedApp(
         config=config if config is not None else AppConfig(),
@@ -116,6 +121,32 @@ def build_app(
         url_loader=url_loader or unexpected_url_loader,
         file_loader=file_loader or unexpected_file_loader,
         clock=clock or (lambda: 1000.0),
+        stats_path=stats_path,
+        wall_clock=wall_clock,
+    )
+
+
+def stored_attempt(
+    *,
+    completed_at: str = "2026-12-28T10:00:00+00:00",
+    source: str = "Wikipedia EN · «Тестовая статья»",
+    net_cpm: float = 100.0,
+    accuracy: float = 90.0,
+    elapsed_seconds: float = 30.0,
+) -> AttemptRecord:
+    return AttemptRecord(
+        completed_at=completed_at,
+        source=source,
+        finish_reason="time",
+        duration_seconds=60,
+        elapsed_seconds=elapsed_seconds,
+        net_cpm=net_cpm,
+        gross_cpm=net_cpm + 10.0,
+        accuracy=accuracy,
+        typed_total=120,
+        correct_final=100,
+        typed_final=100,
+        target_length=900,
     )
 
 
@@ -1743,3 +1774,269 @@ async def test_duration_change_persists_even_when_config_cannot_be_written(
         assert app.session is not None
         assert app.session.duration_seconds == 90
         assert app.phase is Phase.READY
+
+
+# ---------------------------------------------------------------------------
+# Statistics and progress
+# ---------------------------------------------------------------------------
+
+
+async def test_completed_test_is_saved_and_stats_are_visible_in_results_and_workspace(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    fixed_time = datetime(2026, 12, 28, 10, 15, tzinfo=timezone.utc)
+    wiki = SequenceLoader(SHORT_DOC, NEXT_DOC)
+    app = build_app(
+        tmp_path,
+        wiki,
+        clock=clock,
+        wall_clock=lambda: fixed_time,
+    )
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert "Прогресс —" in header_text(app)
+        assert "show_stats" in active_actions(app)
+
+        await pilot.press("a")
+        await pilot.pause()
+        assert "Прогресс 33%" in header_text(app)
+        clock.advance(10.0)
+        await pilot.press("b", "c")
+        await pilot.pause()
+
+        assert isinstance(app.screen, ResultScreen)
+        assert "Прогресс: 100%" in static_text(app, "#result-detail")
+        assert "F2 — статистика" in static_text(app, "#result-hint")
+        assert len(app.stats) == 1
+        attempt = app.stats[0]
+        assert attempt.completed_at == "2026-12-28T10:15:00+00:00"
+        assert attempt.source == "Wikipedia EN · «Короткая статья»"
+        assert attempt.finish_reason == "text_complete"
+        assert attempt.duration_seconds == 60
+        assert attempt.elapsed_seconds == 10.0
+        assert attempt.net_cpm == 18.0
+        assert attempt.gross_cpm == 18.0
+        assert attempt.accuracy == 100.0
+        assert attempt.typed_total == 3
+        assert attempt.correct_final == 3
+        assert attempt.typed_final == 3
+        assert attempt.target_length == 3
+        assert app.stats_path == tmp_path / "stats.toml"
+        assert load_stats(app.stats_path) == app.stats
+
+        await pilot.press("f2")
+        await pilot.pause()
+        assert isinstance(app.screen, StatsScreen)
+        assert static_text(app, "#stats-title") == "Статистика и прогресс"
+        assert "Сохранено тестов: 1" in static_text(app, "#stats-subtitle")
+        assert static_text(app, "#stats-count") == "1"
+        assert static_text(app, "#stats-total-time") == "10 с"
+        assert static_text(app, "#stats-average-net") == "18.0"
+        assert static_text(app, "#stats-best-net") == "18.0"
+        assert static_text(app, "#stats-average-accuracy") == "100.0%"
+        assert static_text(app, "#stats-progress") == "—"
+        assert "#  1" in static_text(app, "#stats-chart")
+        assert "18.0" in static_text(app, "#stats-chart")
+        assert "Короткая статья" in static_text(app, "#stats-history")
+        assert "Пройдите ещё один тест" in static_text(app, "#stats-trend")
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+
+        await pilot.press("enter")
+        await settle(app, pilot)
+        assert wiki.calls == 2
+        assert app.document == NEXT_DOC
+        assert app.session is not None
+        assert app.session.target == "xyz"
+
+        await pilot.press("f2")
+        await pilot.pause()
+        assert isinstance(app.screen, StatsScreen)
+        assert static_text(app, "#stats-count") == "1"
+        assert "Короткая статья" in static_text(app, "#stats-history")
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, StatsScreen)
+        assert isinstance(app.focused, TypingWorkspace)
+
+
+async def test_stats_screen_loads_saved_history_and_shows_aggregate_progress(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    attempts = (
+        stored_attempt(
+            completed_at="2026-12-28T10:00:00+00:00",
+            net_cpm=100.0,
+            accuracy=90.0,
+            elapsed_seconds=30.0,
+        ),
+        stored_attempt(
+            completed_at="2026-12-28T10:05:00+00:00",
+            net_cpm=150.0,
+            accuracy=95.0,
+            elapsed_seconds=60.0,
+        ),
+        stored_attempt(
+            completed_at="2026-12-28T10:10:00+00:00",
+            source="Файл · article.txt",
+            net_cpm=210.0,
+            accuracy=100.0,
+            elapsed_seconds=90.0,
+        ),
+    )
+    save_stats(attempts, tmp_path / "stats.toml")
+    app = build_app(tmp_path, SequenceLoader(DOC), clock=fake_clock())
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert app.stats == attempts
+
+        await pilot.press("f2")
+        await pilot.pause()
+        assert isinstance(app.screen, StatsScreen)
+        assert static_text(app, "#stats-count") == "3"
+        assert static_text(app, "#stats-total-time") == "3 мин"
+        assert static_text(app, "#stats-average-net") == "153.3"
+        assert static_text(app, "#stats-best-net") == "210.0"
+        assert static_text(app, "#stats-average-accuracy") == "95.0%"
+        assert static_text(app, "#stats-progress") == "+60.0 CPM"
+        assert (
+            static_text(app, "#stats-trend")
+            == "К прошлому тесту: +60.0 CPM · к первому: +110.0 CPM"
+        )
+        chart = static_text(app, "#stats-chart")
+        assert "#  1" in chart
+        assert "#  2" in chart
+        assert "#  3" in chart
+        assert "100.0" in chart
+        assert "210.0" in chart
+        history = static_text(app, "#stats-history")
+        assert "Файл · article.txt" in history
+        assert history.splitlines()[1].lstrip().startswith("3 ")
+
+        await pilot.press("f2")
+        await pilot.pause()
+        assert not isinstance(app.screen, StatsScreen)
+        assert isinstance(app.focused, TypingWorkspace)
+
+        await pilot.press("f2")
+        await pilot.pause()
+        assert isinstance(app.screen, StatsScreen)
+        assert await pilot.click("#stats-close") is True
+        await pilot.pause()
+        assert not isinstance(app.screen, StatsScreen)
+        assert isinstance(app.focused, TypingWorkspace)
+
+
+async def test_stats_key_is_disabled_during_running_test_and_available_from_results(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    app = build_app(tmp_path, SequenceLoader(DOC), clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert "show_stats" in active_actions(app)
+
+        await pilot.press("a")
+        await pilot.pause()
+        assert app.phase is Phase.RUNNING
+        assert "show_stats" not in active_actions(app)
+        await pilot.press("f2")
+        await pilot.pause()
+        assert not isinstance(app.screen, StatsScreen)
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("f2")
+        await pilot.pause()
+        assert isinstance(app.screen, StatsScreen)
+        assert static_text(app, "#stats-count") == "1"
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, ResultScreen)
+
+
+async def test_stats_write_failure_keeps_in_memory_stats_and_shows_warning(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory", encoding="utf-8")
+    stats_path = blocker / "stats.toml"
+    app = build_app(
+        tmp_path,
+        SequenceLoader(SHORT_DOC),
+        clock=fake_clock(),
+        stats_path=stats_path,
+    )
+    notifications: list[str] = []
+
+    async with app.run_test(size=(120, 32)) as pilot:
+        notifications.clear()
+        app.notify = lambda message, **kwargs: notifications.append(message)  # type: ignore[method-assign]
+        await settle(app, pilot)
+        await pilot.press("a", "b", "c")
+        await pilot.pause()
+
+        assert isinstance(app.screen, ResultScreen)
+        assert len(app.stats) == 1
+        assert not stats_path.exists()
+        assert len(notifications) == 1
+        assert "Не удалось сохранить статистику" in notifications[0]
+        assert "stats.toml" in notifications[0]
+
+        await pilot.press("f2")
+        await pilot.pause()
+        assert isinstance(app.screen, StatsScreen)
+        assert static_text(app, "#stats-count") == "1"
+
+
+async def test_result_stats_button_works_with_mouse(tmp_path: Path, fake_clock: Any) -> None:
+    app = build_app(
+        tmp_path,
+        SequenceLoader(SHORT_DOC),
+        clock=fake_clock(),
+        wall_clock=lambda: datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc),
+    )
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("a", "b", "c")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+
+        assert await pilot.click("#result-stats") is True
+        await pilot.pause()
+        assert isinstance(app.screen, StatsScreen)
+        assert static_text(app, "#stats-count") == "1"
+
+        assert await pilot.click("#stats-close") is True
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+
+
+async def test_stats_screen_empty_state_and_no_file_created(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    app = build_app(tmp_path, SequenceLoader(DOC), clock=fake_clock())
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("f2")
+        await pilot.pause()
+
+        assert isinstance(app.screen, StatsScreen)
+        assert static_text(app, "#stats-title") == "Статистика и прогресс"
+        assert static_text(app, "#stats-empty") == "Пока нет завершённых тестов."
+        assert "Завершите первый тест" in static_text(app, "#stats-empty-hint")
+        assert len(app.screen.query("#stats-summary")) == 0
+        assert not app.stats_path.exists()
+
+        await pilot.press("escape")
+        await pilot.pause()
+        assert not isinstance(app.screen, StatsScreen)
+        assert isinstance(app.focused, TypingWorkspace)

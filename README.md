@@ -41,15 +41,17 @@ same application in English and Russian.
   `ё` → `е`, curly and angle quotes → straight `"` / `'`, long dashes → `-`, `…` → `...`, Latin accents
   and ligatures are simplified, and letters from other alphabets are transliterated to Latin or deleted
   when no transliteration exists.
-- **Typing metrics** — live Net CPM and accuracy in the header; final Net CPM, Gross CPM, accuracy, elapsed
-  time, and character counts in the results window.
+- **Typing metrics** — live Net CPM, accuracy, and target progress in the header; final Net CPM, Gross CPM,
+  accuracy, elapsed time, character counts, and progress in the results window.
 - **Standard typing-test behaviour** — the timer starts on the first printable character, `Backspace`
   fixes mistakes, typos are allowed and highlighted, pasting is ignored, and `Esc` ends the test early.
 - **Continue from where you stopped** — continuing the same text from the results window starts the next
   run at the last typed position in the document instead of the beginning, and wraps to the start after the
   end of the text.
+- **Statistics and progress** — a locally stored history of completed tests (`F2`) with summary metrics, a
+  Net CPM progress chart, change versus previous and first tests, and recent results. Nothing is uploaded.
 - **Persistent settings** — duration, source mode, custom URL, local file path, and Wikipedia language are
-  stored in a TOML configuration file.
+  stored in a TOML configuration file; test statistics are stored separately in `stats.toml`.
 - **Python 3.10+**, managed with `uv`, with a CI matrix for Python 3.10–3.14.
 
 ## Screenshots
@@ -159,14 +161,20 @@ The UI is in Russian; the English README refers to the labels as follows:
 | Russian label | Meaning |
 | --- | --- |
 | `Текст для набора` | Target text pane |
-| `Время` / `Осталось` | Selected duration / time remaining |
+| `Время` / `Осталось` | Selected duration / time remaining / total practice time in statistics |
 | `Точность` | Accuracy |
+| `Прогресс` | Current target progress percentage |
 | `Загрузить` | Load the URL from the URL field |
 | `Открыть` | Load the text from the local file path field |
 | `Википедия` | Load a new random Wikipedia article |
 | `Повторить` | Retry the last failed load |
 | `Продолжить` | Continue the same text from the last typed position in the results window |
-| `Новый текст` / `Закрыть` | New text / close the results window |
+| `Новый текст` / `Закрыть` | New text / close the results or statistics window |
+| `Статистика` | Statistics button in the results window |
+| `Статистика и прогресс` | Statistics window title |
+| `Тестов` / `Средний Net CPM` / `Лучший Net CPM` / `Средняя точность` | Attempt count / average Net CPM / best Net CPM / average accuracy |
+| `Динамика` / `Динамика Net CPM` | Net CPM change versus the previous test / progress chart heading |
+| `Последние результаты` | Recent results table heading |
 | `Верных` / `Нажатий` / `Текст` | Correct characters / printable keystrokes / target length in the results summary |
 
 ## Controls
@@ -178,6 +186,7 @@ The UI is in Russian; the English README refers to the labels as follows:
 | Any printable character | Start the countdown and enter the first character. |
 | `←` / `→` | Decrease / increase the duration by 30 seconds (from 30 seconds to 10 minutes). Works while the typing workspace has focus. |
 | `−30 с` / `+30 с` buttons | Same as `←` / `→`; the buttons can also be clicked with the mouse. They are skipped by `Tab`. |
+| `F2` | Open the `Статистика и прогресс` window with saved results, summary metrics, and progress. |
 | `F5` | Load new text from the current source: a new random Wikipedia article, a fresh download of the current custom URL, or the current local file read again. |
 | `Tab` / `Shift+Tab` | Move focus between the typing workspace, the URL field, the local file field, and the source buttons. |
 | `Ctrl+Q` | Quit Typspeed. |
@@ -205,8 +214,8 @@ Wikipedia article.
 | `Ctrl+R` | Restart the current target passage immediately from its beginning with an empty input buffer. |
 | `Ctrl+Q` | Quit Typspeed. |
 
-While a test is running, the time and source controls are hidden, pasting from the clipboard is ignored, and
-`Tab` does not move focus away from the typing workspace.
+While a test is running, the time and source controls are hidden, pasting from the clipboard is ignored,
+`F2` is disabled, and `Tab` does not move focus away from the typing workspace.
 
 ### Results window
 
@@ -214,8 +223,9 @@ While a test is running, the time and source controls are hidden, pasting from t
 | --- | --- |
 | `Enter` | Close the results and load the next text from the current source. |
 | `Ctrl+R` | Close the results and continue the same text from the last typed position. |
+| `F2` | Open the `Статистика и прогресс` window; closing it returns to the results window. |
 | `Esc` | Close the results and continue the same text from the last typed position, ready to type. |
-| `Новый текст` / `Продолжить` / `Закрыть` buttons | Mouse equivalents of `Enter` / `Ctrl+R` / `Esc`. |
+| `Новый текст` / `Продолжить` / `Статистика` / `Закрыть` buttons | Mouse equivalents of `Enter` / `Ctrl+R` / `F2` / `Esc`. |
 
 The last typed position is the length of the final input buffer after any `Backspace` edits. Mistakes still
 count as typed characters because the cursor passed them. Each continuation starts a new target passage at
@@ -223,6 +233,30 @@ that position in the normalized source text using the current duration's reserve
 text is reached, continuation wraps back to its beginning. Changing the duration keeps the current
 continuation position; reloading or switching the source (`F5`, `Новый текст`, `Загрузить`, `Открыть`, or
 `Википедия`) starts the newly loaded text from the beginning.
+
+### Statistics and progress
+
+Every completed test — whether the timer expired, the text was typed to the end, or `Esc` finished it early —
+is added once to the local history. `Ctrl+R` restarts during a running test and failed loads are not recorded.
+Press `F2` in the ready or error state, or in the results window, to open the `Статистика и прогресс` window
+(`F2` is unavailable while a test is running or text is loading). The window shows:
+
+- **Summary cards** — the number of completed tests, total practice time, average and best Net CPM, average
+  accuracy, and the Net CPM change compared with the previous test (`Динамика`).
+- **Net CPM progress chart** — the last eight tests as filled bars scaled to the best recent result, with the
+  test number, date and time, Net CPM, accuracy, and elapsed time.
+- **Trend line** — the Net CPM change compared with the previous test and with the first stored test.
+- **Recent results table** — the last ten tests, newest first, with date and time, Net CPM, accuracy, and
+  the source label (Wikipedia, URL, or local file name, truncated to fit the window).
+
+Use the mouse wheel, `↑` / `↓`, `PageUp` / `PageDown`, or `Home` / `End` to scroll the window. `Esc`, `F2`,
+or the `Закрыть` button closes it.
+
+Statistics are stored locally in `stats.toml` next to `config.toml` (the same configuration directory and
+`TYPSPEED_CONFIG_DIR` override described in [Configuration](#configuration)), keeping the newest 500 tests.
+The file is written atomically after each finished test and is never uploaded anywhere. If it cannot be
+written, Typspeed shows a warning and keeps working; the new result remains available in the current
+session. Malformed entries in the file are skipped on load.
 
 ## Text sources
 
@@ -373,9 +407,9 @@ instead erase a wrong character and retype it correctly, the final buffer may be
 `typed_total` and accuracy still remember the erased keystroke; Gross CPM and accuracy stay lower than a
 clean run.
 
-The header shows the countdown, rounded live Net CPM, and accuracy. The results window shows Net CPM,
-Gross CPM, accuracy, and elapsed time as `M:SS.s`, followed by a summary line with correct characters out of
-the final input length, printable keystrokes, and target length.
+The header shows the countdown, rounded live Net CPM, accuracy, and target progress percentage. The results
+window shows Net CPM, Gross CPM, accuracy, and elapsed time as `M:SS.s`, followed by a summary line with
+correct characters out of the final input length, printable keystrokes, target length, and progress.
 
 ## Configuration
 
@@ -411,6 +445,9 @@ language = "en"
 | `custom_url` | string | `""` | Last successfully loaded custom URL. It is kept when switching to other sources. |
 | `custom_file` | string | `""` | Last successfully loaded local file path, stored as an absolute path. It is kept when switching to other sources. |
 | `language` | string | `"en"` | Wikipedia language code used for built-in texts, for example `"en"` or `"ru"`. |
+
+Completed-test history is stored separately in `stats.toml` in the same directory as `config.toml`; it is
+not part of the settings file and is described in [Statistics and progress](#statistics-and-progress).
 
 When settings are written:
 
@@ -505,17 +542,19 @@ src/typspeed/
   __init__.py                  package version
   __main__.py                  python -m typspeed entry point
   cli.py                       argument parsing, short aliases, --time/--lang/--url/--file overrides, main()
-  app.py                       Textual application, phases, worker-latched loading, timer
-  widgets.py                   typing pane, line rendering, header, result modal
+  app.py                       Textual application, phases, worker-latched loading, timer, statistics
+  widgets.py                   typing pane, line rendering, header, result and statistics modals
   typing.py                    pure typing session, metrics, formatting
+  stats.py                     persistent test history, summaries, progress formatting
   texts.py                     Wikipedia/URL/local file loading, HTML extraction, normalization, slicing
   config.py                    TOML configuration load/save and sanitization
   typspeed.tcss                Textual CSS
 tests/
   test_typing.py               session state machine and metric formulas
   test_texts.py                URLs, local files, HTML extraction, encoding, Wikipedia, errors
-  test_widgets.py              wrapping and per-character pane rendering
+  test_widgets.py              wrapping, pane rendering, progress and history rendering
   test_config.py               config round-trip, sanitization, env override, failures
+  test_stats.py                statistics persistence, summaries, progress and time formatting
   test_cli.py                  argument validation, overrides, main() lifecycle
   test_app.py                  headless Textual Pilot scenarios
   smoke_test.py                installed wheel/sdist smoke test
