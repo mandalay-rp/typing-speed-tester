@@ -14,7 +14,10 @@ Typspeed is the short name of **Typing Speed Tester**, a terminal typing trainer
 bordered pane, loads passages from open online sources or local text files, lets you choose the duration
 of every test, and reports typing speed in **characters per minute (CPM)**.
 
-The interface is currently in Russian. The command-line help is in Russian as well; this README and
+The interface, dialogs, error messages, and command-line help are localized into Russian and English.
+They default to the system locale — Russian for users whose primary system language is Russian, English
+for everyone else — and can be overridden with the `ui_language` configuration key (`"auto"`, `"ru"`, or
+`"en"`). This README and
 [README.ru.md](https://github.com/mandalay-rp/typing-speed-tester/blob/main/README.ru.md) document the
 same application in English and Russian.
 
@@ -26,8 +29,8 @@ same application in English and Russian.
 - **Short CLI aliases** — every option has a short form: `-t` for `--time`, `-l` for `--lang`, `-u` for
   `--url`, `-f` for `--file`, and `-v` for `--version`.
 - **Flexible test duration** — from 30 seconds to 10 minutes with 30-second controls in the UI (1 minute
-  by default). Change it with the `−30 с` / `+30 с` buttons, the `←` / `→` keys, or the mouse. On the command
-  line `--time` accepts whole minutes from 1 to 10, with no 30-second step.
+  by default). Change it with the `−30 s` / `+30 s` buttons (`−30 с` / `+30 с` in Russian), the `←` / `→`
+  keys, or the mouse. On the command line `--time` accepts whole minutes from 1 to 10, with no 30-second step.
 - **Built-in online source** — a random Wikipedia article in the selected language (English by default),
   fetched through the MediaWiki API and cleaned for typing.
 - **Language selection** — `--lang` / `--language` (or the `language` configuration key) chooses the
@@ -50,8 +53,12 @@ same application in English and Russian.
   end of the text.
 - **Statistics and progress** — a locally stored history of completed tests (`F2`) with summary metrics, a
   Net CPM progress chart, change versus previous and first tests, and recent results. Nothing is uploaded.
-- **Persistent settings** — duration, source mode, custom URL, local file path, and Wikipedia language are
-  stored in a TOML configuration file; test statistics are stored separately in `stats.toml`.
+- **Localized interface** — all visible UI text, dialogs, error messages, time units, and CLI help/errors
+  support Russian and English. Russian is selected when the primary system language is Russian and English
+  otherwise; the `ui_language` configuration key can force `"ru"` or `"en"` instead of `"auto"`.
+- **Persistent settings** — duration, source mode, custom URL, local file path, Wikipedia language, and
+  interface language are stored in a TOML configuration file; test statistics are stored separately in
+  `stats.toml`.
 - **Python 3.10+**, managed with `uv`, with a CI matrix for Python 3.10–3.14.
 
 ## Screenshots
@@ -60,7 +67,7 @@ same application in English and Russian.
 | --- | --- |
 | ![Typspeed ready screen](https://raw.githubusercontent.com/mandalay-rp/typing-speed-tester/main/docs/demo-ready.svg) | ![Typspeed test in progress](https://raw.githubusercontent.com/mandalay-rp/typing-speed-tester/main/docs/demo-running.svg) |
 
-The screenshots use an excerpt from the Russian Wikipedia article
+The screenshots show the Russian interface and use an excerpt from the Russian Wikipedia article
 [«Кошка»](https://ru.wikipedia.org/wiki/Кошка) (CC BY-SA), loaded with `-l ru`. Colors in your terminal
 depend on its palette.
 
@@ -139,43 +146,53 @@ typspeed -t 2 -f ./sample.txt
 
 | Option | Description |
 | --- | --- |
-| `-t МИН`, `--time МИН` | Test duration for this run in whole minutes: from 1 to 10, with no 30-second step. |
-| `-l КОД`, `--lang КОД`, `--language КОД` | Wikipedia language code for the typed text, for example `en` or `ru` (English by default). |
+| `-t MIN`, `--time MIN` | Test duration for this run in whole minutes: from 1 to 10, with no 30-second step. |
+| `-l CODE`, `--lang CODE`, `--language CODE` | Wikipedia language code for the typed text, for example `en` or `ru` (English by default). |
 | `-u URL`, `--url URL` | Load the text from this `http://` or `https://` URL for this run. |
-| `-f ПУТЬ`, `--file ПУТЬ` | Load the text from this local file for this run. Paths are validated and resolved before startup. |
+| `-f PATH`, `--file PATH` | Load the text from this local file for this run. Paths are validated and resolved before startup. |
 | `-v`, `--version` | Print `Typspeed <version>` and exit. |
 | `-h`, `--help` | Show command-line help and exit. |
 
-`--time`, `--lang`, `--url`, and `--file` override the stored configuration for the current run only. They
-are not written to the configuration file automatically; see [Configuration](#configuration) for details.
-`--url` and `--file` are mutually exclusive.
+CLI help and validation errors follow the active interface language; the Russian help displays `МИН`,
+`КОД`, and `ПУТЬ` as metavariables. `--time`, `--lang`, `--url`, and `--file` override the stored
+configuration for the current run only. They are not written to the configuration file automatically; see
+[Configuration](#configuration) for details. `--url` and `--file` are mutually exclusive.
 
 When Typspeed starts, it shows a loading indicator while the text is fetched. Once the text is ready, start
 typing: the countdown begins with the first printable character. At the end of the test a results window
 appears with final metrics and actions for the next test.
 
-### Interface labels
+### Interface language and labels
 
-The UI is in Russian; the English README refers to the labels as follows:
+All visible interface text and dialogs are translated at runtime. The language is resolved once at
+startup from the `ui_language` configuration key: `"auto"` (the default) detects the system language
+using the `LC_ALL`, `LC_MESSAGES`, `LANGUAGE`, and `LANG` environment variables and the Python locale
+falling back to English; Russian is selected for a Russian primary locale and English for all others.
+`"ru"` and `"en"` force the corresponding language regardless of the system locale. The same language is
+used for the interactive interface and for command-line help and error messages. The separate `language`
+configuration key still controls the Wikipedia edition only.
 
-| Russian label | Meaning |
-| --- | --- |
-| `Текст для набора` | Target text pane |
-| `Время` / `Осталось` | Selected duration / time remaining / total practice time in statistics |
-| `Точность` | Accuracy |
-| `Прогресс` | Current target progress percentage |
-| `Загрузить` | Load the URL from the URL field |
-| `Открыть` | Load the text from the local file path field |
-| `Википедия` | Load a new random Wikipedia article |
-| `Повторить` | Retry the last failed load |
-| `Продолжить` | Continue the same text from the last typed position in the results window |
-| `Новый текст` / `Закрыть` | New text / close the results or statistics window |
-| `Статистика` | Statistics button in the results window |
-| `Статистика и прогресс` | Statistics window title |
-| `Тестов` / `Средний Net CPM` / `Лучший Net CPM` / `Средняя точность` | Attempt count / average Net CPM / best Net CPM / average accuracy |
-| `Динамика` / `Динамика Net CPM` | Net CPM change versus the previous test / progress chart heading |
-| `Последние результаты` | Recent results table heading |
-| `Верных` / `Нажатий` / `Текст` | Correct characters / printable keystrokes / target length in the results summary |
+The labels used in the English interface and their Russian equivalents are:
+
+| English label | Russian label | Meaning |
+| --- | --- | --- |
+| `Text to type` | `Текст для набора` | Target text pane |
+| `Time` / `Time left` | `Время` / `Осталось` | Selected duration / time remaining / total practice time in statistics |
+| `Accuracy` / `Progress` | `Точность` / `Прогресс` | Accuracy / current target progress percentage |
+| `Load` / `Open` | `Загрузить` / `Открыть` | Load the URL field / load the local file path field |
+| `Wikipedia` | `Википедия` | Load a new random Wikipedia article |
+| `Retry` | `Повторить` | Retry the last failed load |
+| `Continue` / `New text` | `Продолжить` / `Новый текст` | Continue the same text from the last typed position / load the next text |
+| `Close` / `Statistics` | `Закрыть` / `Статистика` | Close a results or statistics window / open statistics from results |
+| `Statistics and progress` | `Статистика и прогресс` | Statistics window title |
+| `Tests` / `Average Net CPM` / `Best Net CPM` / `Average accuracy` | `Тестов` / `Средний Net CPM` / `Лучший Net CPM` / `Средняя точность` | Statistics summary cards |
+| `Change` / `Net CPM progress` | `Динамика` / `Динамика Net CPM` | Net CPM change versus the previous test / progress chart heading |
+| `Recent results` | `Последние результаты` | Recent results table heading |
+| `Correct` / `Keystrokes` / `Text` / `Progress` | `Верных` / `Нажатий` / `Текст` / `Прогресс` | Values in the results summary line |
+
+The results, loading, and error screens, validation messages, source labels, statistics time units,
+history columns, and configuration/statistics write warnings are localized as well. Where the rest of
+this README shows Russian UI labels in backticks, the English label is given in parentheses after it.
 
 ## Controls
 
@@ -185,8 +202,8 @@ The UI is in Russian; the English README refers to the labels as follows:
 | --- | --- |
 | Any printable character | Start the countdown and enter the first character. |
 | `←` / `→` | Decrease / increase the duration by 30 seconds (from 30 seconds to 10 minutes). Works while the typing workspace has focus. |
-| `−30 с` / `+30 с` buttons | Same as `←` / `→`; the buttons can also be clicked with the mouse. They are skipped by `Tab`. |
-| `F2` | Open the `Статистика и прогресс` window with saved results, summary metrics, and progress. |
+| `−30 s` / `+30 s` buttons | Same as `←` / `→`; the buttons can also be clicked with the mouse. They are skipped by `Tab`. The Russian UI labels them `−30 с` / `+30 с`. |
+| `F2` | Open the `Статистика и прогресс` (`Statistics and progress`) window with saved results, summary metrics, and progress. |
 | `F5` | Load new text from the current source: a new random Wikipedia article, a fresh download of the current custom URL, or the current local file read again. |
 | `Tab` / `Shift+Tab` | Move focus between the typing workspace, the URL field, the local file field, and the source buttons. |
 | `Ctrl+Q` | Quit Typspeed. |
@@ -196,13 +213,13 @@ The UI is in Russian; the English README refers to the labels as follows:
 | Control | Action |
 | --- | --- |
 | Printable characters | Edit the URL or local file path. On focus, the existing text is selected so typing replaces it. |
-| `Enter` | Validate the URL or local file and load it (same as `Загрузить` for the URL field and `Открыть` for the file field). |
+| `Enter` | Validate the URL or local file and load it (same as `Загрузить` (`Load`) for the URL field and `Открыть` (`Open`) for the file field). |
 | `Esc` | Return focus to the typing workspace when a text is ready and nothing is loading. |
 | `←` / `→` | Move the text cursor inside the active field; they do not change the duration. |
 
-Clicking the `−30 с` / `+30 с` buttons still changes the duration while the URL or file field is focused and
-then moves focus back to the typing workspace. The `Википедия` button switches the source back to a random
-Wikipedia article.
+Clicking the `−30 s` / `+30 s` buttons still changes the duration while the URL or file field is focused and
+then moves focus back to the typing workspace. The `Википедия` (`Wikipedia`) button switches the source back
+to a random Wikipedia article.
 
 ### During the test
 
@@ -223,26 +240,27 @@ While a test is running, the time and source controls are hidden, pasting from t
 | --- | --- |
 | `Enter` | Close the results and load the next text from the current source. |
 | `Ctrl+R` | Close the results and continue the same text from the last typed position. |
-| `F2` | Open the `Статистика и прогресс` window; closing it returns to the results window. |
+| `F2` | Open the `Статистика и прогресс` (`Statistics and progress`) window; closing it returns to the results window. |
 | `Esc` | Close the results and continue the same text from the last typed position, ready to type. |
-| `Новый текст` / `Продолжить` / `Статистика` / `Закрыть` buttons | Mouse equivalents of `Enter` / `Ctrl+R` / `F2` / `Esc`. |
+| `Новый текст` (`New text`) / `Продолжить` (`Continue`) / `Статистика` (`Statistics`) / `Закрыть` (`Close`) buttons | Mouse equivalents of `Enter` / `Ctrl+R` / `F2` / `Esc`. |
 
 The last typed position is the length of the final input buffer after any `Backspace` edits. Mistakes still
 count as typed characters because the cursor passed them. Each continuation starts a new target passage at
 that position in the normalized source text using the current duration's reserve. When the end of the loaded
 text is reached, continuation wraps back to its beginning. Changing the duration keeps the current
-continuation position; reloading or switching the source (`F5`, `Новый текст`, `Загрузить`, `Открыть`, or
-`Википедия`) starts the newly loaded text from the beginning.
+continuation position; reloading or switching the source (`F5`, `Новый текст` (`New text`), `Загрузить`
+(`Load`), `Открыть` (`Open`), or `Википедия` (`Wikipedia`)) starts the newly loaded text from the beginning.
 
 ### Statistics and progress
 
 Every completed test — whether the timer expired, the text was typed to the end, or `Esc` finished it early —
 is added once to the local history. `Ctrl+R` restarts during a running test and failed loads are not recorded.
-Press `F2` in the ready or error state, or in the results window, to open the `Статистика и прогресс` window
-(`F2` is unavailable while a test is running or text is loading). The window shows:
+Press `F2` in the ready or error state, or in the results window, to open the `Статистика и прогресс`
+(`Statistics and progress`) window (`F2` is unavailable while a test is running or text is loading). The
+window shows:
 
 - **Summary cards** — the number of completed tests, total practice time, average and best Net CPM, average
-  accuracy, and the Net CPM change compared with the previous test (`Динамика`).
+  accuracy, and the Net CPM change compared with the previous test (`Динамика` / `Change`).
 - **Net CPM progress chart** — the last eight tests as filled bars scaled to the best recent result, with the
   test number, date and time, Net CPM, accuracy, and elapsed time.
 - **Trend line** — the Net CPM change compared with the previous test and with the first stored test.
@@ -250,7 +268,7 @@ Press `F2` in the ready or error state, or in the results window, to open the `�
   the source label (Wikipedia, URL, or local file name, truncated to fit the window).
 
 Use the mouse wheel, `↑` / `↓`, `PageUp` / `PageDown`, or `Home` / `End` to scroll the window. `Esc`, `F2`,
-or the `Закрыть` button closes it.
+or the `Закрыть` (`Close`) button closes it.
 
 Statistics are stored locally in `stats.toml` next to `config.toml` (the same configuration directory and
 `TYPSPEED_CONFIG_DIR` override described in [Configuration](#configuration)), keeping the newest 500 tests.
@@ -271,13 +289,14 @@ article is short, additional random articles are fetched until enough text is co
 characters, enough for a 10-minute test at up to 900 CPM).
 
 The title of the first loaded article is shown in the header together with the edition code, for example
-`Wikipedia EN · «Cat»` or, with `--lang ru`, `Wikipedia RU · «Кошка»`. Wikipedia texts are distributed under
-the terms of the Wikimedia Foundation; see
+`Wikipedia EN · "Cat"` in the English UI or `Wikipedia EN · «Cat»` in the Russian UI; with `--lang ru`, the
+labels become `Wikipedia RU · "Кошка"` or `Wikipedia RU · «Кошка»` respectively. Wikipedia texts are
+distributed under the terms of the Wikimedia Foundation; see
 [Wikipedia:Copyrights](https://en.wikipedia.org/wiki/Wikipedia:Copyrights) for attribution and reuse rules.
 
 ### Custom URL source
 
-Enter an `http://` or `https://` URL in the URL field and press `Enter` or click `Загрузить`, or pass
+Enter an `http://` or `https://` URL in the URL field and press `Enter` or click `Загрузить` (`Load`), or pass
 `--url URL` on the command line. Typspeed downloads the resource with a 10-second timeout, follows redirects,
 and applies a 2 MB size limit. Supported response types:
 
@@ -295,26 +314,28 @@ responses, and pages from which no readable text can be extracted. Sites that re
 JavaScript, require login, or sit behind a paywall are not supported.
 
 If loading a new source fails while an earlier text is already loaded, the old text stays available for
-typing and an error banner with a `Повторить` button appears. On the first load, a full error panel is shown
-with the controls, the `Повторить` button, and the `Википедия` button. There is no offline bundled text.
+typing and an error banner with a `Повторить` (`Retry`) button appears. On the first load, a full error panel
+is shown with the controls, the `Повторить` (`Retry`) button, and the `Википедия` (`Wikipedia`) button. There
+is no offline bundled text.
 
 ### Local file source
 
 Enter an absolute or relative path, or a path starting with `~`, in the local file field and press `Enter` or
-click `Открыть`, or pass `--file PATH` / `-f PATH` on the command line. The path is resolved to an absolute
-path (`~` expands to the home directory). The file must be a regular, readable plain-text file no larger than
-2 MB; missing files, directories, binary data, and empty files are rejected with an error message. The header
-shows the source as `Файл · <file name>`, for example `Файл · article.txt`.
+click `Открыть` (`Open`), or pass `--file PATH` / `-f PATH` on the command line. The path is resolved to an
+absolute path (`~` expands to the home directory). The file must be a regular, readable plain-text file no
+larger than 2 MB; missing files, directories, binary data, and empty files are rejected with a localized error
+message. The header shows the source as `File · <file name>` in English or `Файл · <file name>` in Russian,
+for example `File · article.txt` or `Файл · article.txt`.
 
 Local files are read directly from disk without network access. UTF-8 (with or without BOM) and UTF-16 with
 BOM are supported; other encodings are decoded as UTF-8 with replacement, so save files as UTF-8 or UTF-16 for
 best results. Text is normalized and simplified with the same rules as other sources, and long files are
 trimmed to 20,000 characters at a word boundary (enough for a full 10-minute test at high speed). The file is
-read again on every reload, so changes saved to the file are picked up by `F5` and `Новый текст`.
+read again on every reload, so changes saved to the file are picked up by `F5` and `Новый текст` (`New text`).
 
 If reading or validating a local file fails while an earlier text is already loaded, the old text stays
-available for typing and an error banner with `Повторить` appears. On the first load, a full error panel is
-shown and the file field is focused so the path can be corrected.
+available for typing and an error banner with `Повторить` (`Retry`) appears. On the first load, a full error
+panel is shown and the file field is focused so the path can be corrected.
 
 ### How the target passage is selected
 
@@ -359,19 +380,21 @@ position reaches the end of the pool, the next target starts again from the begi
 
 ### Reloading and switching sources
 
-- `F5` (ready state) and `Enter` / `Новый текст` (results window) reload the **current** source: a new random
-  Wikipedia article, the current URL again, or the current local file read again. URL and file field contents
-  that were not submitted are not used, and the continuation position resets to the beginning of the loaded
-  text.
-- `Ctrl+R` / `Продолжить` / `Esc` in the results window continue the currently loaded text from the last
-  typed position without reloading the source.
-- `Википедия` always loads a random Wikipedia article in the current language and switches the saved source
-  mode to `wikipedia`.
-- `Загрузить` / `Enter` in the URL field loads the typed URL and switches the saved source mode to `url`.
-- `Открыть` / `Enter` in the file field loads the typed local file and switches the saved source mode to `file`.
-- `Повторить` in an error banner/panel retries the last failed action. In URL mode it uses the current URL
-  field contents, and in file mode the current file field contents, so you can fix a typo and press
-  `Повторить` instead of `Загрузить` or `Открыть`.
+- `F5` (ready state) and `Enter` / `Новый текст` (`New text`) in the results window reload the **current**
+  source: a new random Wikipedia article, the current URL again, or the current local file read again. URL and
+  file field contents that were not submitted are not used, and the continuation position resets to the
+  beginning of the loaded text.
+- `Ctrl+R` / `Продолжить` (`Continue`) / `Esc` in the results window continue the currently loaded text from
+  the last typed position without reloading the source.
+- `Википедия` (`Wikipedia`) always loads a random Wikipedia article in the current language and switches the
+  saved source mode to `wikipedia`.
+- `Загрузить` (`Load`) / `Enter` in the URL field loads the typed URL and switches the saved source mode to
+  `url`.
+- `Открыть` (`Open`) / `Enter` in the file field loads the typed local file and switches the saved source mode
+  to `file`.
+- `Повторить` (`Retry`) in an error banner/panel retries the last failed action. In URL mode it uses the
+  current URL field contents, and in file mode the current file field contents, so you can fix a typo and press
+  `Повторить` (`Retry`) instead of `Загрузить` (`Load`) or `Открыть` (`Open`).
 - The saved URL and local file path are kept independently when switching between sources.
 
 ## Metrics
@@ -436,6 +459,7 @@ source_mode = "file"
 custom_url = "https://example.com/article"
 custom_file = "/home/user/texts/article.txt"
 language = "en"
+ui_language = "auto"
 ```
 
 | Key | Type | Default | Description |
@@ -445,20 +469,25 @@ language = "en"
 | `custom_url` | string | `""` | Last successfully loaded custom URL. It is kept when switching to other sources. |
 | `custom_file` | string | `""` | Last successfully loaded local file path, stored as an absolute path. It is kept when switching to other sources. |
 | `language` | string | `"en"` | Wikipedia language code used for built-in texts, for example `"en"` or `"ru"`. |
+| `ui_language` | string | `"auto"` | Interface and CLI language: `"auto"` (detect from the system locale — Russian for a Russian primary locale, otherwise English), `"ru"`, or `"en"`. Invalid values fall back to `"auto"`. |
 
 Completed-test history is stored separately in `stats.toml` in the same directory as `config.toml`; it is
 not part of the settings file and is described in [Statistics and progress](#statistics-and-progress).
 
+`ui_language` is read at startup to choose the interface and CLI language; change it in the configuration
+file and restart Typspeed to switch languages. The setting is preserved when other settings are saved.
+
 When settings are written:
 
-- **Duration changes** made with `←` / `→` or the `±30 с` buttons are saved immediately, including when they
+- **Duration changes** made with `←` / `→` or the `±30 s` buttons are saved immediately, including when they
   happen on the initial error screen.
-- **Source changes** are saved after a successful load: `Википедия` stores `source_mode = "wikipedia"`;
-  loading a URL through the URL field, `Загрузить`, `Enter`, or an edited retry stores
-  `source_mode = "url"` and the loaded URL in `custom_url`; loading a local file through the file field,
-  `Открыть`, `Enter`, or an edited retry stores `source_mode = "file"` and the loaded path in `custom_file`.
-- Reloading the current source (`F5`, `Новый текст`), continuing the same text, and failed loads do not
-  change the saved settings.
+- **Source changes** are saved after a successful load: `Википедия` (`Wikipedia`) stores
+  `source_mode = "wikipedia"`; loading a URL through the URL field, `Загрузить` (`Load`), `Enter`, or an
+  edited retry stores `source_mode = "url"` and the loaded URL in `custom_url`; loading a local file through
+  the file field, `Открыть` (`Open`), `Enter`, or an edited retry stores `source_mode = "file"` and the loaded
+  path in `custom_file`.
+- Reloading the current source (`F5`, `Новый текст` (`New text`)), continuing the same text, and failed loads
+  do not change the saved settings.
 - `--time`, `--lang`, `--url`, and `--file` apply to the current run only and do not modify the file by
   themselves. If you later change only the duration in the UI, only `duration_seconds` is saved; CLI overrides
   for language, URL, or file path are not written. Explicitly loading a URL or local file, or switching to
@@ -468,10 +497,10 @@ When settings are written:
 
 ## Limitations and troubleshooting
 
-- **No network / source unavailable.** Loading errors are shown in Russian with an explanation (timeout,
-  connection failure, HTTP status, unsupported content type, 2 MB limit, empty page, or no readable text).
-  Fix the URL or file path and press `Загрузить` / `Открыть` or `Повторить`. Previous text is preserved when
-  reloading fails.
+- **No network / source unavailable.** Loading errors are shown in the active interface language with an
+  explanation (timeout, connection failure, HTTP status, unsupported content type, 2 MB limit, empty page, or
+  no readable text). Fix the URL or file path and press `Загрузить` (`Load`) / `Открыть` (`Open`) or
+  `Повторить` (`Retry`). Previous text is preserved when reloading fails.
 - **Local files.** Only regular plain-text files up to 2 MB are supported; directories, missing files,
   binaries, and empty files are rejected. UTF-8 is recommended (with or without BOM); UTF-16 with BOM also
   works. Other encodings may show replacement characters. A configured file that was later moved or deleted
@@ -479,17 +508,21 @@ When settings are written:
 - **JavaScript-only sites, logins, paywalls, JSON, PDFs, and binaries** are not supported for custom URLs. Use
   a direct link to plain text (for example a raw file on GitHub or Project Gutenberg), a server-rendered HTML
   page, or download the text and use the local file source.
-- **Wikipedia language.** Built-in Wikipedia texts use the English edition by default. Pass `--lang КОД` or
-  set `language` in the configuration to pick another edition (for example `ru`); the language argument does
-  not affect custom URLs or local files, whose text is used as provided after normalization and character
-  replacement.
+- **Wikipedia language.** Built-in Wikipedia texts use the English edition by default. Pass `--lang CODE` or
+  set `language` in the configuration to pick another edition (for example `ru`); this is separate from
+  `ui_language` and does not affect custom URLs or local files, whose text is used as provided after
+  normalization and character replacement.
 - **Keyboard layout.** Typspeed compares characters literally, including letter case and punctuation. Switch
   your keyboard layout to match the target text; there is no automatic layout translation.
 - **Pasting is disabled** while typing so that tests measure typing rather than clipboard operations.
 - **Narrow terminals.** A terminal of at least 60×20 cells is recommended for readable text, complete
   controls, and the results window.
-- **Interface language.** UI labels and error messages are in Russian. Source code, package metadata, CLI
-  flags, and release tooling are in English.
+- **Interface language.** UI labels, dialogs, loading/validation/configuration/statistics errors, and CLI
+  help are available in Russian and English. By default (`ui_language = "auto"`) Russian is selected for a
+  Russian system locale and English for all other locales; set `ui_language = "ru"` or `ui_language = "en"` in
+  `config.toml` to override the system locale. The setting applies to both modes, so Russian users can force
+  English and non-Russian users can force Russian. Source code, package metadata, docstrings, this README, and
+  `CHANGELOG.md` are in English.
 
 ## Development
 
@@ -547,6 +580,7 @@ src/typspeed/
   typing.py                    pure typing session, metrics, formatting
   stats.py                     persistent test history, summaries, progress formatting
   texts.py                     Wikipedia/URL/local file loading, HTML extraction, normalization, slicing
+  localization.py              Russian/English translations, system locale detection, UI language resolution
   config.py                    TOML configuration load/save and sanitization
   typspeed.tcss                Textual CSS
 tests/
@@ -554,6 +588,7 @@ tests/
   test_texts.py                URLs, local files, HTML extraction, encoding, Wikipedia, errors
   test_widgets.py              wrapping, pane rendering, progress and history rendering
   test_config.py               config round-trip, sanitization, env override, failures
+  test_localization.py         locale detection, language resolution, translation formatting
   test_stats.py                statistics persistence, summaries, progress and time formatting
   test_cli.py                  argument validation, overrides, main() lifecycle
   test_app.py                  headless Textual Pilot scenarios

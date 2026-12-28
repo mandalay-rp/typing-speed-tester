@@ -105,6 +105,50 @@ def test_load_config_defaults_language_to_english_and_sanitizes_it(tmp_path: Pat
     assert load_config(path).language == "en"
 
 
+def test_ui_language_defaults_to_auto_and_is_sanitized() -> None:
+    assert AppConfig().ui_language == "auto"
+    assert sanitize_config(AppConfig(ui_language=" RU ")).ui_language == "ru"
+    assert sanitize_config(AppConfig(ui_language=" En ")).ui_language == "en"
+    assert sanitize_config(AppConfig(ui_language="auto")).ui_language == "auto"
+    assert sanitize_config(AppConfig(ui_language="de")).ui_language == "auto"
+    assert sanitize_config(AppConfig(ui_language="ru_RU")).ui_language == "auto"
+    assert sanitize_config(AppConfig(ui_language=123)).ui_language == "auto"  # type: ignore[arg-type]
+
+
+def test_save_and_load_ui_language_roundtrip(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    original = AppConfig(
+        duration_seconds=90,
+        source_mode="wikipedia",
+        custom_url="",
+        language="ru",
+        custom_file="",
+        ui_language="en",
+    )
+    save_config(original, path)
+
+    content = path.read_text(encoding="utf-8")
+    assert 'ui_language = "en"' in content
+    loaded = load_config(path)
+    assert loaded == original
+    assert loaded.ui_language == "en"
+
+
+def test_load_config_reads_and_sanitizes_ui_language(tmp_path: Path) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text("duration_seconds = 60\n", encoding="utf-8")
+    assert load_config(path).ui_language == "auto"
+
+    path.write_text('ui_language = " RU "\n', encoding="utf-8")
+    assert load_config(path).ui_language == "ru"
+
+    path.write_text('ui_language = "de"\n', encoding="utf-8")
+    assert load_config(path).ui_language == "auto"
+
+    path.write_text("ui_language = 42\n", encoding="utf-8")
+    assert load_config(path).ui_language == "auto"
+
+
 def test_save_and_load_local_file_source_roundtrip(tmp_path: Path) -> None:
     path = tmp_path / "config.toml"
     sample = tmp_path / "texts" / "sample.txt"
@@ -192,4 +236,16 @@ def test_save_config_failure_raises_config_error_without_leaving_temp_files(
     target_directory.mkdir()
     with pytest.raises(ConfigError):
         save_config(AppConfig(), target_directory)
+    assert list(tmp_path.glob(".config-*.tmp")) == []
+
+
+def test_save_config_failure_message_uses_ui_language(tmp_path: Path) -> None:
+    target_directory = tmp_path / "as-directory"
+    target_directory.mkdir()
+
+    with pytest.raises(ConfigError, match="Не удалось сохранить настройки"):
+        save_config(AppConfig(ui_language="ru"), target_directory)
+    with pytest.raises(ConfigError, match="Could not save settings"):
+        save_config(AppConfig(ui_language="en"), target_directory)
+        # The path is included in the localized message.
     assert list(tmp_path.glob(".config-*.tmp")) == []

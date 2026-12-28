@@ -114,7 +114,8 @@ def attempt(number: int, *, source: str = "Wikipedia EN · «Test»") -> Attempt
 
 
 def test_progress_lines_empty_and_scaled_bars() -> None:
-    assert build_progress_lines(()).plain == "Пока нет данных для графика."
+    assert build_progress_lines((), ui_language="ru").plain == "Пока нет данных для графика."
+    assert build_progress_lines((), ui_language="en").plain == "No data for the chart yet."
 
     attempts = tuple(attempt(index) for index in range(1, 5))
     lines = build_progress_lines(attempts, limit=3, bar_width=10).plain.splitlines()
@@ -132,10 +133,26 @@ def test_history_lines_are_newest_first_and_truncate_sources() -> None:
     attempts = tuple(
         attempt(index, source="Очень длинное название источника") for index in range(1, 4)
     )
-    lines = build_history_lines(attempts, limit=2, source_width=12).plain.splitlines()
+    lines = build_history_lines(
+        attempts,
+        limit=2,
+        source_width=12,
+        ui_language="ru",
+    ).plain.splitlines()
     assert lines[0].startswith("  №")
     assert "Источник" in lines[0]
     assert lines[1].lstrip().startswith("3 ")
     assert lines[2].lstrip().startswith("2 ")
     assert "Очень длинн…" in lines[1]
     assert len(lines) == 3
+
+
+def test_history_lines_header_is_localized_in_english() -> None:
+    attempts = (attempt(1, source="Wikipedia EN"),)
+    lines = build_history_lines(attempts, ui_language="en").plain.splitlines()
+    assert "#" in lines[0]
+    assert "Date" in lines[0]
+    assert "Acc." in lines[0]
+    assert "Source" in lines[0]
+    assert "Источник" not in lines[0]
+    assert "Wikipedia EN" in lines[1]

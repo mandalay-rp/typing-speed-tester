@@ -176,6 +176,14 @@ def active_actions(app: TypspeedApp) -> set[str]:
     }
 
 
+def active_binding_descriptions(app: TypspeedApp) -> dict[str, str]:
+    return {
+        active.binding.action: active.binding.description
+        for active in app.screen.active_bindings.values()
+        if active.binding.show
+    }
+
+
 def config_path(tmp_path: Path) -> Path:
     return tmp_path / "config.toml"
 
@@ -236,7 +244,11 @@ async def test_default_wikipedia_loader_uses_configured_language(
 ) -> None:
     calls: list[str] = []
 
-    def fake_fetch_wikipedia_text(*, language: str = "en") -> TextDocument:
+    def fake_fetch_wikipedia_text(
+        *,
+        language: str = "en",
+        ui_language: object = "auto",
+    ) -> TextDocument:
         calls.append(language)
         return DOC
 
@@ -1680,7 +1692,7 @@ async def test_default_file_loader_uses_fetch_file_text(
     sample.write_text("Текст", encoding="utf-8")
     calls: list[str] = []
 
-    def fake_fetch_file_text(path: str) -> TextDocument:
+    def fake_fetch_file_text(path: str, *, ui_language: object = "auto") -> TextDocument:
         calls.append(path)
         return DOC
 
@@ -2040,3 +2052,258 @@ async def test_stats_screen_empty_state_and_no_file_created(
         await pilot.pause()
         assert not isinstance(app.screen, StatsScreen)
         assert isinstance(app.focused, TypingWorkspace)
+
+
+# ---------------------------------------------------------------------------
+# Interface localization
+# ---------------------------------------------------------------------------
+
+
+async def test_explicit_ui_language_overrides_system_locale_in_ui(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    app = build_app(
+        tmp_path,
+        SequenceLoader(DOC),
+        config=AppConfig(ui_language="en"),
+        clock=fake_clock(),
+    )
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+
+        assert app.ui_language == "en"
+        assert app.sub_title == "Typing Speed Tester"
+        assert app._target_pane.border_title == "Text to type"
+        header = header_text(app)
+        assert 'Wikipedia EN · "Тестовая статья"' in header
+        assert "Time 1:00" in header
+        assert "Net CPM —" in header
+        assert "Accuracy —" in header
+        assert "Progress —" in header
+        assert "Время" not in header
+        assert str(app._controls_hint.content) == "Start typing · Tab — URL / file"
+
+        labels = [str(widget.content) for widget in app.query(".control_label")]
+        assert labels == ["Time", "URL", "File"]
+        assert str(app._time_down.label) == "−30 s"
+        assert str(app._time_up.label) == "+30 s"
+        assert str(app._load_button.label) == "Load"
+        assert str(app._wiki_button.label) == "Wikipedia"
+        assert str(app._retry_button.label) == "Retry"
+        assert str(app._load_file_button.label) == "Open"
+
+        descriptions = active_binding_descriptions(app)
+        assert descriptions["show_stats"] == "Statistics"
+        assert descriptions["new_text"] == "Another text"
+        assert descriptions["duration_down"] == "−30 s"
+        assert descriptions["duration_up"] == "+30 s"
+        assert descriptions["quit"] == "Quit"
+
+
+async def test_auto_ui_language_follows_system_locale_and_allows_explicit_override(
+    tmp_path: Path, fake_clock: Any, monkeypatch: Any
+) -> None:
+    monkeypatch.setenv("LANG", "en_US.UTF-8")
+    app_en = build_app(
+        tmp_path,
+        SequenceLoader(DOC),
+        config=AppConfig(ui_language="auto"),
+        clock=fake_clock(),
+    )
+    async with app_en.run_test(size=(120, 32)) as pilot:
+        await settle(app_en, pilot)
+        assert app_en.ui_language == "en"
+        assert "Time 1:00" in header_text(app_en)
+        assert "Accuracy —" in header_text(app_en)
+
+    app_ru = build_app(
+        tmp_path,
+        SequenceLoader(DOC),
+        config=AppConfig(ui_language="ru"),
+        clock=fake_clock(),
+    )
+    async with app_ru.run_test(size=(120, 32)) as pilot:
+        await settle(app_ru, pilot)
+        assert app_ru.ui_language == "ru"
+        assert "Время 1:00" in header_text(app_ru)
+        assert "Точность —" in header_text(app_ru)
+
+
+async def test_english_loading_panel_and_initial_error_ui(tmp_path: Path, fake_clock: Any) -> None:
+    gate = asyncio.Event()
+
+    async def gated_loader() -> TextDocument:
+        await gate.wait()
+        return DOC
+
+    app = build_app(
+        tmp_path,
+        gated_loader,
+        config=AppConfig(ui_language="en"),
+        clock=fake_clock(),
+    )
+    async with app.run_test(size=(120, 32)) as pilot:
+        await pilot.pause(0.05)
+        assert "Loading text…" in header_text(app)
+        assert static_text(app, ".loading-label") == "Loading text…"
+        gate.set()
+        await settle(app, pilot)
+
+    async def failing_url_loader(url: str) -> TextDocument:
+        raise SourceError("Network unavailable.")
+
+    error_config = AppConfig(
+        source_mode="url",
+        custom_url="https://example.com/article",
+        ui_language="en",
+    )
+    error_app = build_app(
+        tmp_path,
+        SequenceLoader(DOC),
+        url_loader=failing_url_loader,
+        config=error_config,
+        clock=fake_clock(),
+    )
+    async with error_app.run_test(size=(120, 32)) as pilot:
+        await settle(error_app, pilot)
+        assert error_app.phase is Phase.ERROR
+        assert static_text(error_app, ".error-title") == "Could not load text"
+        assert static_text(error_app, "#error_message") == "Network unavailable."
+        assert static_text(error_app, ".error-hint") == "Fix the URL or file path and try again."
+        assert "Source not loaded" in header_text(error_app)
+        assert "Time 1:00" in header_text(error_app)
+        assert str(error_app._controls_hint.content) == "Fix the URL or press Retry"
+        assert str(error_app._retry_button.label) == "Retry"
+
+
+async def test_english_results_and_statistics_screens(tmp_path: Path, fake_clock: Any) -> None:
+    clock = fake_clock()
+    app = build_app(
+        tmp_path,
+        SequenceLoader(SHORT_DOC, NEXT_DOC),
+        config=AppConfig(ui_language="en"),
+        clock=clock,
+    )
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("a")
+        await pilot.pause()
+        clock.advance(10.0)
+        await pilot.press("b", "c")
+        await pilot.pause()
+
+        assert isinstance(app.screen, ResultScreen)
+        assert static_text(app, "#result-title") == "Test complete"
+        assert static_text(app, "#result-reason") == "Text completed"
+        metric_labels = [str(widget.content) for widget in app.screen.query(".metric-label")]
+        assert metric_labels == ["Net CPM", "Gross CPM", "Accuracy", "Time"]
+        detail = static_text(app, "#result-detail")
+        assert "Correct: 3 of 3" in detail
+        assert "Keystrokes: 3" in detail
+        assert "Progress: 100%" in detail
+        assert "Enter — new text · Ctrl+R — continue" in static_text(app, "#result-hint")
+        result_buttons = {
+            button_id: str(app.screen.query_one(button_id, Button).label)
+            for button_id in (
+                "#result-new",
+                "#result-retry",
+                "#result-stats",
+                "#result-close",
+            )
+        }
+        assert result_buttons == {
+            "#result-new": "New text",
+            "#result-retry": "Continue",
+            "#result-stats": "Statistics",
+            "#result-close": "Close",
+        }
+        descriptions = active_binding_descriptions(app)
+        assert descriptions["new_text"] == "New text"
+        assert descriptions["retry"] == "Continue"
+        assert descriptions["show_stats"] == "Statistics"
+        assert descriptions["close"] == "Close"
+
+        await pilot.press("f2")
+        await pilot.pause()
+        assert isinstance(app.screen, StatsScreen)
+        assert static_text(app, "#stats-title") == "Statistics and progress"
+        assert static_text(app, "#stats-subtitle") == ("Tests saved: 1 · stored locally")
+        stats_labels = [str(widget.content) for widget in app.screen.query(".metric-label")]
+        assert stats_labels == [
+            "Tests",
+            "Time",
+            "Average Net CPM",
+            "Best Net CPM",
+            "Average accuracy",
+            "Change",
+        ]
+        assert static_text(app, "#stats-total-time") == "10 s"
+        assert static_text(app, "#stats-progress") == "—"
+        assert static_text(app, "#stats-trend") == ("Complete one more test to see progress.")
+        assert static_text(app, ".stats-section-title") == "Net CPM progress"
+        chart = static_text(app, "#stats-chart")
+        assert "#  1" in chart and "18.0" in chart
+        history = static_text(app, "#stats-history")
+        assert "Date" in history
+        assert "Acc." in history
+        assert "Source" in history
+        assert 'Wikipedia EN · "Короткая статья"' in history
+        assert "Источник" not in history
+        assert str(app.screen.query_one("#stats-close", Button).label) == "Close"
+        assert static_text(app, "#stats-hint") == "Esc or F2 — close"
+        assert active_binding_descriptions(app)["close"] == "Close"
+
+
+async def test_english_empty_statistics_screen(tmp_path: Path, fake_clock: Any) -> None:
+    app = build_app(
+        tmp_path,
+        SequenceLoader(DOC),
+        config=AppConfig(ui_language="en"),
+        clock=fake_clock(),
+    )
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        await pilot.press("f2")
+        await pilot.pause()
+
+        assert isinstance(app.screen, StatsScreen)
+        assert static_text(app, "#stats-title") == "Statistics and progress"
+        assert static_text(app, "#stats-empty") == "No completed tests yet."
+        assert static_text(app, "#stats-empty-hint") == (
+            "Complete your first test to see summary metrics, "
+            "a progress chart, and your results history here."
+        )
+        assert len(app.screen.query("#stats-summary")) == 0
+        assert not app.stats_path.exists()
+
+
+async def test_english_config_and_stats_write_warnings(tmp_path: Path, fake_clock: Any) -> None:
+    config_directory = tmp_path / "config-dir"
+    config_directory.mkdir()
+    blocker = tmp_path / "blocker"
+    blocker.write_text("not a directory", encoding="utf-8")
+    stats_path = blocker / "stats.toml"
+
+    app = TypspeedApp(
+        config=AppConfig(ui_language="en"),
+        config_path=config_directory,
+        wikipedia_loader=SequenceLoader(SHORT_DOC),
+        clock=fake_clock(),
+        stats_path=stats_path,
+    )
+    notifications: list[str] = []
+    async with app.run_test(size=(120, 32)) as pilot:
+        app.notify = lambda message, **kwargs: notifications.append(message)  # type: ignore[method-assign]
+        await settle(app, pilot)
+        await pilot.press("right")
+        await pilot.pause()
+        assert notifications[-1].startswith("Could not save settings")
+        assert str(config_directory) in notifications[-1]
+
+        notifications.clear()
+        await pilot.press("a", "b", "c")
+        await pilot.pause()
+        assert isinstance(app.screen, ResultScreen)
+        assert notifications
+        assert notifications[0].startswith("Could not save statistics")
+        assert "stats.toml" in notifications[0]

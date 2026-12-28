@@ -17,6 +17,7 @@ from anyascii import anyascii
 from bs4 import BeautifulSoup
 
 from . import __version__
+from .localization import translate
 from .typing import validate_duration
 
 USER_AGENT = f"Typspeed/{__version__} (+https://github.com/mandalay-rp/typing-speed-tester)"
@@ -250,66 +251,74 @@ class TextDocument:
     source_url: str | None = None
 
 
-def validate_language(language: str) -> str:
+def validate_language(language: str, *, ui_language: object = "auto") -> str:
     """Validate and normalize a Wikipedia language code (for example ``en`` or ``ru``)."""
     if not isinstance(language, str):
-        raise ValueError("Код языка должен быть строкой, например en или ru.")
+        raise ValueError(translate(ui_language, "texts.language.not_string"))
     code = language.strip().lower()
     if not code:
-        raise ValueError("Укажите код языка, например en или ru.")
+        raise ValueError(translate(ui_language, "texts.language.empty"))
     if not _LANGUAGE_CODE_RE.fullmatch(code):
-        raise ValueError("Некорректный код языка. Используйте код вроде en или ru.")
+        raise ValueError(translate(ui_language, "texts.language.invalid"))
     return code
 
 
-def wikipedia_api_url(language: str = DEFAULT_LANGUAGE) -> str:
+def wikipedia_api_url(language: str = DEFAULT_LANGUAGE, *, ui_language: object = "auto") -> str:
     """Return the MediaWiki API URL for the given language edition of Wikipedia."""
-    return WIKIPEDIA_API_URL_TEMPLATE.format(language=validate_language(language))
+    return WIKIPEDIA_API_URL_TEMPLATE.format(
+        language=validate_language(language, ui_language=ui_language)
+    )
 
 
-def validate_url(url: str) -> str:
+def validate_url(url: str, *, ui_language: object = "auto") -> str:
     """Validate and normalize a custom source URL."""
     candidate = (url or "").strip()
     if not candidate:
-        raise SourceError("Введите URL источника.")
+        raise SourceError(translate(ui_language, "error.url_required"))
     if any(char.isspace() for char in candidate):
-        raise SourceError("URL не должен содержать пробелы.")
+        raise SourceError(translate(ui_language, "texts.url.spaces"))
     try:
         parsed = urlparse(candidate)
     except ValueError as exc:
-        raise SourceError("Некорректный URL.") from exc
+        raise SourceError(translate(ui_language, "texts.url.invalid")) from exc
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
-        raise SourceError("URL должен начинаться с http:// или https:// и содержать домен.")
+        raise SourceError(translate(ui_language, "texts.url.scheme_domain"))
     return candidate
 
 
-def validate_file_path(path: str) -> str:
+def validate_file_path(path: str, *, ui_language: object = "auto") -> str:
     """Validate a local source path and return an absolute, normalized path."""
     if not isinstance(path, str):
-        raise SourceError("Укажите путь к локальному файлу.")
+        raise SourceError(translate(ui_language, "error.file_required"))
     candidate = path.strip()
     if not candidate:
-        raise SourceError("Укажите путь к локальному файлу.")
+        raise SourceError(translate(ui_language, "error.file_required"))
     if "\x00" in candidate:
-        raise SourceError("Путь к файлу содержит недопустимый символ.")
+        raise SourceError(translate(ui_language, "texts.file_path.invalid_char"))
     try:
         return os.path.abspath(os.path.expanduser(candidate))
     except (OSError, RuntimeError, ValueError) as exc:
-        raise SourceError("Некорректный путь к файлу.") from exc
+        raise SourceError(translate(ui_language, "texts.file_path.invalid")) from exc
 
 
-def validate_local_file(path: str) -> str:
+def validate_local_file(path: str, *, ui_language: object = "auto") -> str:
     """Validate a local path and make sure it points to an existing file."""
-    candidate = validate_file_path(path)
+    candidate = validate_file_path(path, ui_language=ui_language)
     file_path = Path(candidate)
     try:
         info = file_path.stat()
     except FileNotFoundError as exc:
-        raise SourceError(f"Файл не найден: {candidate}.") from exc
+        raise SourceError(translate(ui_language, "texts.file.not_found", path=candidate)) from exc
     except OSError as exc:
-        raise SourceError(f"Не удалось открыть файл: {exc.strerror or exc}.") from exc
+        raise SourceError(
+            translate(
+                ui_language,
+                "texts.file.open_failed",
+                error=exc.strerror or exc,
+            )
+        ) from exc
     if not stat.S_ISREG(info.st_mode):
-        raise SourceError("Путь указывает не на файл.")
+        raise SourceError(translate(ui_language, "texts.file.not_a_file"))
     return candidate
 
 
@@ -414,9 +423,9 @@ def extract_text_from_html(html: str) -> str:
     return best_text
 
 
-def required_chars(duration_seconds: int) -> int:
+def required_chars(duration_seconds: int, *, ui_language: object = "auto") -> int:
     """How many characters are reserved for a test of the given duration."""
-    duration = validate_duration(duration_seconds)
+    duration = validate_duration(duration_seconds, ui_language=ui_language)
     return math.ceil(duration / 60.0 * CHARS_PER_MINUTE_RESERVE)
 
 
@@ -442,39 +451,55 @@ def select_target_from_normalized(
     duration_seconds: int,
     *,
     offset: int = 0,
+    ui_language: object = "auto",
 ) -> str:
     """Select a target passage from normalized text starting at a character offset."""
     if isinstance(offset, bool) or not isinstance(offset, int):
-        raise ValueError("Смещение должно быть целым числом.")
+        raise ValueError(translate(ui_language, "texts.offset.not_int"))
     if offset < 0:
-        raise ValueError("Смещение не может быть отрицательным.")
+        raise ValueError(translate(ui_language, "texts.offset.negative"))
     if offset >= len(cleaned):
         return ""
-    return truncate_at_word(cleaned[offset:], required_chars(duration_seconds))
+    return truncate_at_word(
+        cleaned[offset:],
+        required_chars(duration_seconds, ui_language=ui_language),
+    )
 
 
-def select_target(text: str, duration_seconds: int, *, offset: int = 0) -> str:
+def select_target(
+    text: str,
+    duration_seconds: int,
+    *,
+    offset: int = 0,
+    ui_language: object = "auto",
+) -> str:
     """Select the target passage for a test duration from a cleaned text pool.
 
     ``offset`` continues through the same normalized pool from the given
     character position.
     """
     cleaned = normalize_text(text)
-    return select_target_from_normalized(cleaned, duration_seconds, offset=offset)
+    return select_target_from_normalized(
+        cleaned,
+        duration_seconds,
+        offset=offset,
+        ui_language=ui_language,
+    )
 
 
 def _decode_body(
     data: bytes,
     header_charset: str | None,
     *,
-    binary_message: str = "URL вернул двоичные данные, а не текст.",
+    binary_key: str,
+    ui_language: object = "auto",
 ) -> str:
     if data.startswith(b"\xef\xbb\xbf"):
         return data.decode("utf-8-sig", errors="replace")
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
         return data.decode("utf-16", errors="replace")
     if b"\x00" in data[:4096]:
-        raise SourceError(binary_message)
+        raise SourceError(translate(ui_language, binary_key))
 
     encoding = header_charset
     if not encoding:
@@ -489,12 +514,17 @@ def _decode_body(
         return data.decode("utf-8", errors="replace")
 
 
-def _friendly_http_error(exc: httpx.HTTPError, timeout: float) -> SourceError:
+def _friendly_http_error(
+    exc: httpx.HTTPError,
+    timeout: float,
+    *,
+    ui_language: object = "auto",
+) -> SourceError:
     if isinstance(exc, httpx.TimeoutException):
-        return SourceError(f"Не удалось загрузить текст: истёк таймаут ({timeout:g} с).")
+        return SourceError(translate(ui_language, "texts.http.timeout", timeout=timeout))
     if isinstance(exc, httpx.TooManyRedirects):
-        return SourceError("Слишком много перенаправлений при загрузке URL.")
-    return SourceError("Не удалось подключиться к источнику. Проверьте интернет-соединение и URL.")
+        return SourceError(translate(ui_language, "texts.http.redirects"))
+    return SourceError(translate(ui_language, "texts.http.connection"))
 
 
 def _make_client(timeout: float) -> httpx.Client:
@@ -511,6 +541,7 @@ def fetch_url_text(
     client: httpx.Client | None = None,
     timeout: float = REQUEST_TIMEOUT_SECONDS,
     max_bytes: int = MAX_URL_BYTES,
+    ui_language: object = "auto",
 ) -> TextDocument:
     """Download a custom source URL and return cleaned plain text.
 
@@ -518,7 +549,7 @@ def fetch_url_text(
     UI. Pass an ``httpx.Client`` (for example with a ``MockTransport``) for tests
     or custom networking configuration.
     """
-    validated_url = validate_url(url)
+    validated_url = validate_url(url, ui_language=ui_language)
     owns_client = client is None
     active_client = client if client is not None else _make_client(timeout)
     request_headers = {
@@ -530,25 +561,31 @@ def fetch_url_text(
             "GET", validated_url, headers=request_headers, timeout=timeout
         ) as response:
             if response.status_code >= 400:
-                raise SourceError(f"Сервер вернул ошибку {response.status_code}.")
+                raise SourceError(
+                    translate(
+                        ui_language,
+                        "texts.url.http_error",
+                        status=response.status_code,
+                    )
+                )
             content_type = response.headers.get("content-type", "")
             media_type = content_type.split(";", 1)[0].strip().lower()
             is_html_type = media_type in _HTML_MEDIA_TYPES
             is_plain_type = media_type.startswith("text/") and not is_html_type
             is_missing_type = media_type == ""
             if not (is_html_type or is_plain_type or is_missing_type):
-                raise SourceError("URL должен возвращать текст или HTML-страницу.")
+                raise SourceError(translate(ui_language, "texts.url.unsupported_content"))
 
             content_length = response.headers.get("content-length", "")
             if content_length.isdigit() and int(content_length) > max_bytes:
-                raise SourceError("Страница слишком большая (лимит 2 МБ).")
+                raise SourceError(translate(ui_language, "texts.url.too_large"))
 
             chunks: list[bytes] = []
             total = 0
             for chunk in response.iter_bytes():
                 total += len(chunk)
                 if total > max_bytes:
-                    raise SourceError("Страница слишком большая (лимит 2 МБ).")
+                    raise SourceError(translate(ui_language, "texts.url.too_large"))
                 chunks.append(chunk)
 
             final_url = str(response.url)
@@ -557,56 +594,79 @@ def fetch_url_text(
     except SourceError:
         raise
     except httpx.HTTPError as exc:
-        raise _friendly_http_error(exc, timeout) from exc
+        raise _friendly_http_error(exc, timeout, ui_language=ui_language) from exc
     finally:
         if owns_client:
             active_client.close()
 
-    decoded = _decode_body(data, header_charset)
+    decoded = _decode_body(
+        data,
+        header_charset,
+        binary_key="texts.url.binary",
+        ui_language=ui_language,
+    )
     if is_html_type or (is_missing_type and _HTML_START_RE.match(decoded[:1024])):
         text = extract_text_from_html(decoded)
         if not text:
-            raise SourceError("Не удалось извлечь текст со страницы.")
+            raise SourceError(translate(ui_language, "texts.url.extract_failed"))
     else:
         text = normalize_text(decoded)
         if not text:
-            raise SourceError("Источник вернул пустой текст.")
+            raise SourceError(translate(ui_language, "texts.url.empty_text"))
     text = truncate_at_word(text, POOL_MAX_CHARS)
     parsed = urlparse(final_url)
     title = parsed.hostname or parsed.netloc or urlparse(validated_url).netloc
     return TextDocument(text=text, title=title, source_url=final_url)
 
 
-def fetch_file_text(path: str, *, max_bytes: int = MAX_FILE_BYTES) -> TextDocument:
+def fetch_file_text(
+    path: str,
+    *,
+    max_bytes: int = MAX_FILE_BYTES,
+    ui_language: object = "auto",
+) -> TextDocument:
     """Read a local plain-text file and return cleaned text for typing."""
-    validated = validate_file_path(path)
+    validated = validate_file_path(path, ui_language=ui_language)
     file_path = Path(validated)
     try:
         info = file_path.stat()
     except FileNotFoundError as exc:
-        raise SourceError(f"Файл не найден: {validated}.") from exc
+        raise SourceError(translate(ui_language, "texts.file.not_found", path=validated)) from exc
     except OSError as exc:
-        raise SourceError(f"Не удалось открыть файл: {exc.strerror or exc}.") from exc
+        raise SourceError(
+            translate(
+                ui_language,
+                "texts.file.open_failed",
+                error=exc.strerror or exc,
+            )
+        ) from exc
     if not stat.S_ISREG(info.st_mode):
-        raise SourceError("Путь указывает не на файл.")
+        raise SourceError(translate(ui_language, "texts.file.not_a_file"))
     if info.st_size > max_bytes:
-        raise SourceError("Файл слишком большой (лимит 2 МБ).")
+        raise SourceError(translate(ui_language, "texts.file.too_large"))
     try:
         with file_path.open("rb") as handle:
             data = handle.read(max_bytes + 1)
     except OSError as exc:
-        raise SourceError(f"Не удалось прочитать файл: {exc.strerror or exc}.") from exc
+        raise SourceError(
+            translate(
+                ui_language,
+                "texts.file.read_failed",
+                error=exc.strerror or exc,
+            )
+        ) from exc
     if len(data) > max_bytes:
-        raise SourceError("Файл слишком большой (лимит 2 МБ).")
+        raise SourceError(translate(ui_language, "texts.file.too_large"))
 
     decoded = _decode_body(
         data,
         None,
-        binary_message="Файл содержит двоичные данные, а не текст.",
+        binary_key="texts.file.binary",
+        ui_language=ui_language,
     )
     text = normalize_text(decoded)
     if not text:
-        raise SourceError("Файл не содержит текста для набора.")
+        raise SourceError(translate(ui_language, "texts.file.empty_text"))
     return TextDocument(
         text=truncate_at_word(text, POOL_MAX_CHARS),
         title=file_path.name,
@@ -614,13 +674,21 @@ def fetch_file_text(path: str, *, max_bytes: int = MAX_FILE_BYTES) -> TextDocume
     )
 
 
-def _parse_wikipedia_pages(payload: object) -> list[dict[str, object]]:
+def _parse_wikipedia_pages(
+    payload: object,
+    *,
+    ui_language: object = "auto",
+) -> list[dict[str, object]]:
     if not isinstance(payload, dict):
-        raise SourceError("Википедия вернула некорректный ответ.")
+        raise SourceError(translate(ui_language, "texts.wikipedia.invalid_response"))
     error = payload.get("error")
     if isinstance(error, dict):
-        info = str(error.get("info") or error.get("code") or "неизвестная ошибка")
-        raise SourceError(f"Википедия вернула ошибку: {info}.")
+        info = str(
+            error.get("info")
+            or error.get("code")
+            or translate(ui_language, "texts.wikipedia.unknown_error")
+        )
+        raise SourceError(translate(ui_language, "texts.wikipedia.api_error", info=info))
     query = payload.get("query")
     if not isinstance(query, dict):
         return []
@@ -640,6 +708,7 @@ def fetch_wikipedia_text(
     needed_chars: int = MAX_TARGET_CHARS,
     max_attempts: int = WIKIPEDIA_MAX_ATTEMPTS,
     timeout: float = REQUEST_TIMEOUT_SECONDS,
+    ui_language: object = "auto",
 ) -> TextDocument:
     """Fetch random Wikipedia articles until enough plain text is collected.
 
@@ -650,7 +719,9 @@ def fetch_wikipedia_text(
         raise ValueError("needed_chars must be positive")
     if max_attempts < 1:
         raise ValueError("max_attempts must be positive")
-    endpoint = api_url if api_url is not None else wikipedia_api_url(language)
+    endpoint = (
+        api_url if api_url is not None else wikipedia_api_url(language, ui_language=ui_language)
+    )
     owns_client = client is None
     active_client = client if client is not None else _make_client(timeout)
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
@@ -666,15 +737,27 @@ def fetch_wikipedia_text(
                     endpoint, params=WIKIPEDIA_API_PARAMS, headers=headers, timeout=timeout
                 )
             except httpx.HTTPError as exc:
-                raise _friendly_http_error(exc, timeout) from exc
+                raise _friendly_http_error(
+                    exc,
+                    timeout,
+                    ui_language=ui_language,
+                ) from exc
             if response.status_code >= 400:
-                raise SourceError(f"Википедия вернула ошибку {response.status_code}.")
+                raise SourceError(
+                    translate(
+                        ui_language,
+                        "texts.wikipedia.http_error",
+                        status=response.status_code,
+                    )
+                )
             try:
                 payload = response.json()
             except ValueError as exc:
-                raise SourceError("Википедия вернула некорректный ответ.") from exc
+                raise SourceError(
+                    translate(ui_language, "texts.wikipedia.invalid_response")
+                ) from exc
 
-            for page in _parse_wikipedia_pages(payload):
+            for page in _parse_wikipedia_pages(payload, ui_language=ui_language):
                 title = str(page.get("title") or "").strip()
                 if not title or title in seen_titles:
                     continue
@@ -696,8 +779,8 @@ def fetch_wikipedia_text(
             active_client.close()
 
     if not parts or not first_title:
-        raise SourceError("Википедия не вернула текст статьи. Попробуйте ещё раз.")
+        raise SourceError(translate(ui_language, "texts.wikipedia.no_article"))
     if total < needed_chars:
-        raise SourceError("Не удалось получить достаточно текста из Википедии. Попробуйте ещё раз.")
+        raise SourceError(translate(ui_language, "texts.wikipedia.not_enough"))
     combined = truncate_at_word(" ".join(parts), needed_chars)
     return TextDocument(text=combined, title=first_title, source_url=first_url)

@@ -131,6 +131,18 @@ def test_save_stats_failure_raises_without_leaving_temp_files(tmp_path: Path) ->
     assert list(tmp_path.glob(".stats-*.tmp")) == []
 
 
+def test_save_stats_failure_message_uses_ui_language(tmp_path: Path) -> None:
+    target_directory = tmp_path / "as-directory"
+    target_directory.mkdir()
+
+    with pytest.raises(StatsError, match="Не удалось сохранить статистику"):
+        save_stats((make_attempt(),), target_directory, ui_language="ru")
+    with pytest.raises(StatsError, match="Could not save statistics") as exc_info:
+        save_stats((make_attempt(),), target_directory, ui_language="en")
+    assert str(target_directory) in str(exc_info.value)
+    assert list(tmp_path.glob(".stats-*.tmp")) == []
+
+
 def test_append_attempt_keeps_latest_entries(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("typspeed.stats.MAX_STORED_ATTEMPTS", 2)
     first = make_attempt(net_cpm=100.0)
@@ -231,7 +243,24 @@ def test_utc_timestamp_normalizes_naive_and_aware_values() -> None:
     ],
 )
 def test_format_total_time(seconds: float, expected: str) -> None:
-    assert format_total_time(seconds) == expected
+    assert format_total_time(seconds, ui_language="ru") == expected
+
+
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [
+        (0, "0 s"),
+        (45.4, "45 s"),
+        (60, "1 min"),
+        (90, "1 min 30 s"),
+        (3599, "59 min 59 s"),
+        (3600, "1 h"),
+        (3900, "1 h 5 min"),
+        (7385, "2 h 3 min"),
+    ],
+)
+def test_format_total_time_english(seconds: float, expected: str) -> None:
+    assert format_total_time(seconds, ui_language="en") == expected
 
 
 def test_format_attempt_time_uses_requested_timezone_and_handles_bad_values() -> None:

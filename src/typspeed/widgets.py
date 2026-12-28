@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from rich.cells import cell_len
 from rich.segment import Segment
@@ -11,7 +11,7 @@ from rich.style import Style
 from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
-from textual.binding import Binding
+from textual.binding import Binding, BindingsMap
 from textual.containers import Container, Grid, Horizontal, Vertical, VerticalScroll
 from textual.geometry import Size
 from textual.screen import ModalScreen
@@ -20,6 +20,7 @@ from textual.strip import Strip
 from textual.widget import Widget
 from textual.widgets import Button, Input, LoadingIndicator, Static
 
+from .localization import resolve_ui_language, translate
 from .stats import (
     AttemptRecord,
     format_attempt_time,
@@ -38,6 +39,29 @@ TARGET_CORRECT_STYLE = Style(color="green", bold=True)
 TARGET_ERROR_STYLE = Style(color="red", bold=True)
 TARGET_ERROR_SPACE_STYLE = Style(bgcolor="red")
 CURSOR_STYLE = Style(reverse=True, bold=True)
+
+
+def localize_bindings(
+    bindings_map: BindingsMap,
+    action_keys: Mapping[str, str],
+    language: object = "auto",
+) -> None:
+    """Replace descriptions of selected bindings with localized messages."""
+    resolved = resolve_ui_language(language)
+    for key, key_bindings in list(bindings_map.key_to_bindings.items()):
+        updated: list[Binding] = []
+        for binding in key_bindings:
+            message_key = action_keys.get(binding.action)
+            if message_key is None:
+                updated.append(binding)
+            else:
+                updated.append(
+                    replace(
+                        binding,
+                        description=translate(resolved, message_key),
+                    )
+                )
+        bindings_map.key_to_bindings[key] = updated
 
 
 @dataclass(frozen=True)
@@ -243,8 +267,23 @@ class TypingWorkspace(Container):
 
     can_focus = True
 
+    def __init__(
+        self,
+        *,
+        ui_language: object = "auto",
+        name: str | None = None,
+        id: str | None = None,
+        classes: str | None = None,
+    ) -> None:
+        super().__init__(name=name, id=id, classes=classes)
+        self._ui_language = resolve_ui_language(ui_language)
+
     def compose(self) -> ComposeResult:
-        yield TypingPane("Текст для набора", id="target_pane", classes="pane")
+        yield TypingPane(
+            translate(self._ui_language, "workspace.title"),
+            id="target_pane",
+            classes="pane",
+        )
 
     def on_key(self, event: events.Key) -> None:
         handler = getattr(self.app, "handle_typing_key", None)
@@ -355,19 +394,47 @@ class MouseButton(Button):
 class LoadingPanel(Vertical):
     """Shown while the first text is being downloaded."""
 
+    def __init__(
+        self,
+        *,
+        ui_language: object = "auto",
+        name: str | None = None,
+        id: str | None = None,
+        classes: str | None = None,
+    ) -> None:
+        super().__init__(name=name, id=id, classes=classes)
+        self._ui_language = resolve_ui_language(ui_language)
+
     def compose(self) -> ComposeResult:
         yield LoadingIndicator()
-        yield Static("Загружаю текст…", classes="loading-label")
+        yield Static(
+            translate(self._ui_language, "loading.active"),
+            classes="loading-label",
+        )
 
 
 class ErrorPanel(Vertical):
     """Shown when no text has been loaded yet and loading failed."""
 
+    def __init__(
+        self,
+        *,
+        ui_language: object = "auto",
+        name: str | None = None,
+        id: str | None = None,
+        classes: str | None = None,
+    ) -> None:
+        super().__init__(name=name, id=id, classes=classes)
+        self._ui_language = resolve_ui_language(ui_language)
+
     def compose(self) -> ComposeResult:
-        yield Static("Не удалось загрузить текст", classes="error-title")
+        yield Static(
+            translate(self._ui_language, "error.title"),
+            classes="error-title",
+        )
         yield Static("", id="error_message", classes="error-message")
         yield Static(
-            "Исправьте URL или путь к файлу и повторите попытку.",
+            translate(self._ui_language, "error.hint"),
             classes="error-hint",
         )
 
@@ -380,11 +447,15 @@ def build_progress_lines(
     *,
     limit: int = 8,
     bar_width: int = 18,
+    ui_language: object = "auto",
 ) -> Text:
     """Render a compact bar chart of recent Net CPM results."""
     recent = list(attempts[-limit:])
     if not recent:
-        return Text("Пока нет данных для графика.", style="dim")
+        return Text(
+            translate(ui_language, "stats.chart.empty"),
+            style="dim",
+        )
     peak = max(attempt.net_cpm for attempt in recent)
     first_number = len(attempts) - len(recent) + 1
     lines = Text()
@@ -416,12 +487,20 @@ def build_history_lines(
     *,
     limit: int = 10,
     source_width: int = 26,
+    ui_language: object = "auto",
 ) -> Text:
     """Render recent attempts as a compact, newest-first text table."""
+    language = resolve_ui_language(ui_language)
     recent = list(attempts[-limit:])
     lines = Text()
+    number_header = translate(language, "stats.history.number")
+    date_header = translate(language, "stats.history.date")
+    net_header = translate(language, "common.net_cpm")
+    accuracy_header = translate(language, "stats.history.accuracy")
+    source_header = translate(language, "stats.history.source")
     lines.append(
-        f"{'№':>3}  {'Дата':<11}  {'Net CPM':>7}  {'Точн.':>6}  Источник",
+        f"{number_header:>3}  {date_header:<11}  {net_header:>7}  "
+        f"{accuracy_header:>6}  {source_header}",
         style="dim",
     )
     for position, attempt in enumerate(reversed(recent)):
@@ -438,10 +517,21 @@ def build_history_lines(
     return lines
 
 
-_REASON_TEXT = {
-    FinishReason.TIME: "Время вышло",
-    FinishReason.TEXT_COMPLETE: "Текст набран до конца",
-    FinishReason.MANUAL: "Тест завершён досрочно",
+_REASON_KEYS = {
+    FinishReason.TIME: "result.reason.time",
+    FinishReason.TEXT_COMPLETE: "result.reason.text_complete",
+    FinishReason.MANUAL: "result.reason.manual",
+}
+
+_STATS_BINDING_KEYS = {
+    "close": "common.close",
+}
+
+_RESULT_BINDING_KEYS = {
+    "new_text": "result.button.new",
+    "retry": "result.button.continue",
+    "show_stats": "common.statistics",
+    "close": "common.close",
 }
 
 
@@ -449,12 +539,23 @@ class StatsScreen(ModalScreen[None]):
     """Modal window with aggregate statistics, progress chart, and history."""
 
     BINDINGS = [
-        Binding("escape", "close", "Закрыть"),
-        Binding("f2", "close", "Закрыть", show=False),
+        Binding("escape", "close", "Close"),
+        Binding("f2", "close", "Close", show=False),
     ]
 
-    def __init__(self, attempts: Sequence[AttemptRecord]) -> None:
+    def __init__(
+        self,
+        attempts: Sequence[AttemptRecord],
+        *,
+        ui_language: object = "auto",
+    ) -> None:
         super().__init__()
+        self._ui_language = resolve_ui_language(ui_language)
+        localize_bindings(
+            self._bindings,
+            _STATS_BINDING_KEYS,
+            self._ui_language,
+        )
         self._attempts = tuple(attempts)
 
     def _layout_widths(self) -> tuple[int, int]:
@@ -473,45 +574,58 @@ class StatsScreen(ModalScreen[None]):
     def compose(self) -> ComposeResult:
         summary = summarize_attempts(self._attempts)
         bar_width, source_width = self._layout_widths()
+        language = self._ui_language
         with Vertical(id="stats-card"):
-            yield Static("Статистика и прогресс", id="stats-title")
+            yield Static(
+                translate(language, "stats.title"),
+                id="stats-title",
+            )
             if not self._attempts:
                 with VerticalScroll(id="stats-scroll"):
-                    yield Static("Пока нет завершённых тестов.", id="stats-empty")
                     yield Static(
-                        "Завершите первый тест — здесь появятся сводка, "
-                        "график прогресса и история результатов.",
+                        translate(language, "stats.empty"),
+                        id="stats-empty",
+                    )
+                    yield Static(
+                        translate(language, "stats.empty_hint"),
                         id="stats-empty-hint",
                     )
             else:
                 yield Static(
-                    f"Сохранено тестов: {summary.count} · данные хранятся локально",
+                    translate(
+                        language,
+                        "stats.subtitle",
+                        count=summary.count,
+                    ),
                     id="stats-subtitle",
                 )
                 with VerticalScroll(id="stats-scroll"):
                     with Grid(id="stats-summary"):
                         yield self._metric_card(
-                            "Тестов",
+                            translate(language, "stats.metric.tests"),
                             str(summary.count),
                             "stats-count",
                         )
                         yield self._metric_card(
-                            "Время",
-                            format_total_time(summary.total_seconds),
+                            translate(language, "common.time"),
+                            format_total_time(
+                                summary.total_seconds,
+                                ui_language=language,
+                            ),
                             "stats-total-time",
                         )
                         yield self._metric_card(
-                            "Средний Net CPM",
+                            translate(language, "stats.metric.avg_net"),
                             format_cpm(summary.average_net_cpm),
                             "stats-average-net",
                         )
                         yield self._metric_card(
-                            "Лучший Net CPM",
+                            translate(language, "stats.metric.best_net"),
                             format_cpm(summary.best_net_cpm),
                             "stats-best-net",
                         )
                         yield self._metric_card(
-                            "Средняя точность",
+                            translate(language, "stats.metric.avg_accuracy"),
                             format_accuracy(summary.average_accuracy),
                             "stats-average-accuracy",
                         )
@@ -525,36 +639,57 @@ class StatsScreen(ModalScreen[None]):
                         else:
                             progress_class = "neutral"
                         yield self._metric_card(
-                            "Динамика",
+                            translate(language, "stats.metric.change"),
                             format_cpm_delta(progress_delta),
                             "stats-progress",
                             extra_class=progress_class,
                         )
-                    yield Static("Динамика Net CPM", classes="stats-section-title")
                     yield Static(
-                        build_progress_lines(self._attempts, bar_width=bar_width),
+                        translate(language, "stats.section.progress"),
+                        classes="stats-section-title",
+                    )
+                    yield Static(
+                        build_progress_lines(
+                            self._attempts,
+                            bar_width=bar_width,
+                            ui_language=language,
+                        ),
                         id="stats-chart",
                         classes="stats-chart",
                     )
                     if summary.count < 2 or summary.net_cpm_change_first is None:
-                        trend = "Пройдите ещё один тест, чтобы увидеть прогресс."
+                        trend = translate(language, "stats.trend.single")
                     else:
-                        trend = (
-                            "К прошлому тесту: "
-                            f"{format_cpm_delta(summary.net_cpm_change_previous)} · "
-                            "к первому: "
-                            f"{format_cpm_delta(summary.net_cpm_change_first)}"
+                        trend = translate(
+                            language,
+                            "stats.trend",
+                            previous=format_cpm_delta(summary.net_cpm_change_previous),
+                            first=format_cpm_delta(summary.net_cpm_change_first),
                         )
                     yield Static(trend, id="stats-trend", classes="stats-trend")
-                    yield Static("Последние результаты", classes="stats-section-title")
                     yield Static(
-                        build_history_lines(self._attempts, source_width=source_width),
+                        translate(language, "stats.section.history"),
+                        classes="stats-section-title",
+                    )
+                    yield Static(
+                        build_history_lines(
+                            self._attempts,
+                            source_width=source_width,
+                            ui_language=language,
+                        ),
                         id="stats-history",
                         classes="stats-history",
                     )
             with Horizontal(id="stats-buttons"):
-                yield MouseButton("Закрыть", id="stats-close", compact=True)
-            yield Static("Esc или F2 — закрыть", id="stats-hint")
+                yield MouseButton(
+                    translate(language, "common.close"),
+                    id="stats-close",
+                    compact=True,
+                )
+            yield Static(
+                translate(language, "stats.hint"),
+                id="stats-hint",
+            )
 
     @staticmethod
     def _metric_card(
@@ -584,61 +719,114 @@ class ResultScreen(ModalScreen[str]):
     """Modal window with final test metrics and next-step actions."""
 
     BINDINGS = [
-        Binding("enter", "new_text", "Новый текст"),
-        Binding("ctrl+r", "retry", "Продолжить"),
-        Binding("f2", "show_stats", "Статистика"),
-        Binding("escape", "close", "Закрыть"),
+        Binding("enter", "new_text", "New text"),
+        Binding("ctrl+r", "retry", "Continue"),
+        Binding("f2", "show_stats", "Statistics"),
+        Binding("escape", "close", "Close"),
     ]
 
-    def __init__(self, metrics: Metrics, reason: FinishReason | None) -> None:
+    def __init__(
+        self,
+        metrics: Metrics,
+        reason: FinishReason | None,
+        *,
+        ui_language: object = "auto",
+    ) -> None:
         super().__init__()
+        self._ui_language = resolve_ui_language(ui_language)
+        localize_bindings(
+            self._bindings,
+            _RESULT_BINDING_KEYS,
+            self._ui_language,
+        )
         self._metrics = metrics
         self._reason = reason
 
     def compose(self) -> ComposeResult:
         metrics = self._metrics
+        language = self._ui_language
+        reason_key = _REASON_KEYS.get(self._reason, "result.title")
         with Vertical(id="result-card"):
-            yield Static("Тест завершён", id="result-title")
-            yield Static(_REASON_TEXT.get(self._reason, "Тест завершён"), id="result-reason")
+            yield Static(
+                translate(language, "result.title"),
+                id="result-title",
+            )
+            yield Static(
+                translate(language, reason_key),
+                id="result-reason",
+            )
             with Grid(id="result-metrics"):
                 with Vertical(classes="metric-card"):
-                    yield Static("Net CPM", classes="metric-label")
+                    yield Static(
+                        translate(language, "common.net_cpm"),
+                        classes="metric-label",
+                    )
                     yield Static(
                         format_cpm(metrics.net_cpm), id="result-net", classes="metric-value"
                     )
                 with Vertical(classes="metric-card"):
-                    yield Static("Gross CPM", classes="metric-label")
+                    yield Static(
+                        translate(language, "common.gross_cpm"),
+                        classes="metric-label",
+                    )
                     yield Static(
                         format_cpm(metrics.gross_cpm), id="result-gross", classes="metric-value"
                     )
                 with Vertical(classes="metric-card"):
-                    yield Static("Точность", classes="metric-label")
+                    yield Static(
+                        translate(language, "common.accuracy"),
+                        classes="metric-label",
+                    )
                     yield Static(
                         format_accuracy(metrics.accuracy),
                         id="result-accuracy",
                         classes="metric-value",
                     )
                 with Vertical(classes="metric-card"):
-                    yield Static("Время", classes="metric-label")
+                    yield Static(
+                        translate(language, "common.time"),
+                        classes="metric-label",
+                    )
                     yield Static(
                         format_elapsed(metrics.elapsed_seconds),
                         id="result-time",
                         classes="metric-value",
                     )
             progress_percent = max(0, min(100, int(round(metrics.progress * 100))))
-            detail = (
-                f"Верных: {metrics.correct_final} из {metrics.typed_final} · "
-                f"Нажатий: {metrics.typed_total} · Текст: {metrics.target_length} · "
-                f"Прогресс: {progress_percent}%"
+            detail = translate(
+                language,
+                "result.detail",
+                correct=metrics.correct_final,
+                typed=metrics.typed_final,
+                total=metrics.typed_total,
+                target=metrics.target_length,
+                progress=progress_percent,
             )
             yield Static(detail, id="result-detail")
             with Horizontal(id="result-buttons"):
-                yield MouseButton("Новый текст", id="result-new", variant="primary", compact=True)
-                yield MouseButton("Продолжить", id="result-retry", compact=True)
-                yield MouseButton("Статистика", id="result-stats", compact=True)
-                yield MouseButton("Закрыть", id="result-close", compact=True)
+                yield MouseButton(
+                    translate(language, "result.button.new"),
+                    id="result-new",
+                    variant="primary",
+                    compact=True,
+                )
+                yield MouseButton(
+                    translate(language, "result.button.continue"),
+                    id="result-retry",
+                    compact=True,
+                )
+                yield MouseButton(
+                    translate(language, "common.statistics"),
+                    id="result-stats",
+                    compact=True,
+                )
+                yield MouseButton(
+                    translate(language, "common.close"),
+                    id="result-close",
+                    compact=True,
+                )
             yield Static(
-                "Enter — новый текст · Ctrl+R — продолжить\nF2 — статистика · Esc — закрыть",
+                translate(language, "result.hint"),
                 id="result-hint",
             )
 

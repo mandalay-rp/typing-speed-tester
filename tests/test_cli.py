@@ -164,6 +164,80 @@ def test_parser_metadata() -> None:
     assert parser.description
 
 
+def test_parser_and_help_support_english_override(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args(["--help"], ui_language="en")
+    assert exc_info.value.code == 0
+    output = capsys.readouterr().out
+    assert "terminal typing speed trainer" in output
+    assert "load text from an http(s) URL" in output
+    assert "show version and exit" in output
+    assert "тренажёр" not in output
+    assert "--url" in output and "--file" in output and "--lang" in output
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected_message"),
+    [
+        (["--time", "0"], "duration must be from 1 to 10 minutes"),
+        (["--time", "abc"], "duration must be a whole number of minutes"),
+        (["--lang", ""], "Enter a language code"),
+        (["--lang", "en us"], "Invalid language code"),
+        (["--url", "ftp://example.com/text"], "URL must start with http:// or https://"),
+        (["--file", "   "], "Enter a local file path"),
+    ],
+)
+def test_cli_errors_are_localized_in_english(
+    argv: list[str],
+    expected_message: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args(argv, ui_language="en")
+    assert exc_info.value.code == 2
+    assert expected_message in capsys.readouterr().err
+
+
+def test_apply_cli_overrides_errors_are_localized() -> None:
+    with pytest.raises(ValueError, match="Cannot specify both a URL and a local file"):
+        apply_cli_overrides(
+            AppConfig(),
+            url="https://example.com/text",
+            file_path="/tmp/example.txt",
+            ui_language="en",
+        )
+    with pytest.raises(ValueError, match="Duration must be"):
+        apply_cli_overrides(AppConfig(), duration=45, ui_language="en")
+    with pytest.raises(ValueError, match="Invalid language code"):
+        apply_cli_overrides(AppConfig(), language="en us", ui_language="en")
+
+
+def test_main_uses_configured_ui_language_for_cli_help(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "config.toml"
+    save_config(AppConfig(ui_language="en"), path)
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--help"], config_path=path)
+    assert exc_info.value.code == 0
+    output = capsys.readouterr().out
+    assert "terminal typing speed trainer" in output
+    assert "тренажёр" not in output
+
+
+def test_parse_args_auto_ui_language_follows_system_locale(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("LANG", "en_US.UTF-8")
+    with pytest.raises(SystemExit) as exc_info:
+        parse_args(["--time", "0"])
+    assert exc_info.value.code == 2
+    assert "duration must be from" in capsys.readouterr().err
+
+
 def test_apply_cli_overrides_only_changes_requested_fields() -> None:
     stored = AppConfig(60, "wikipedia", "https://saved.example/text")
     unchanged = apply_cli_overrides(stored)

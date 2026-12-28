@@ -45,6 +45,21 @@ def test_session_rejects_empty_target_and_bad_duration() -> None:
         TypingSession("abc", 45)
 
 
+def test_typing_errors_are_localized() -> None:
+    with pytest.raises(ValueError, match="Duration must be a whole number"):
+        validate_duration("60", ui_language="en")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Duration must be from 30 to 600"):
+        validate_duration(10, ui_language="en")
+    with pytest.raises(ValueError, match="Duration must be a multiple of 30"):
+        validate_duration(45, ui_language="en")
+    with pytest.raises(ValueError, match="Text to type must not be empty"):
+        TypingSession("", ui_language="en")
+    with pytest.raises(ValueError, match="exactly one character"):
+        TypingSession("abc", ui_language="en").type_char("")
+    with pytest.raises(ValueError, match="Длительность должна быть целым числом"):
+        validate_duration("60", ui_language="ru")  # type: ignore[arg-type]
+
+
 def test_session_starts_ready_without_elapsed_time() -> None:
     clock = StepClock(100.0)
     session = TypingSession("abc", 60, clock=clock)

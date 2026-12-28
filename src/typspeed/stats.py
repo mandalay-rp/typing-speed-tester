@@ -16,6 +16,7 @@ from typing import Any
 import tomli_w
 
 from .config import config_dir
+from .localization import resolve_ui_language, translate
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -197,6 +198,8 @@ def load_stats(path: Path | None = None) -> tuple[AttemptRecord, ...]:
 def save_stats(
     attempts: Sequence[AttemptRecord],
     path: Path | None = None,
+    *,
+    ui_language: object = "auto",
 ) -> None:
     """Atomically write attempts to the local TOML statistics file."""
     stats_path = path if path is not None else default_stats_path()
@@ -217,7 +220,14 @@ def save_stats(
         os.replace(temporary_name, stats_path)
         temporary_name = None
     except OSError as exc:
-        raise StatsError(f"Не удалось сохранить статистику в {stats_path}: {exc}") from exc
+        raise StatsError(
+            translate(
+                ui_language,
+                "stats.save_failed",
+                path=stats_path,
+                error=exc,
+            )
+        ) from exc
     finally:
         if temporary_name is not None:
             with contextlib.suppress(OSError):
@@ -275,16 +285,22 @@ def utc_timestamp(now: datetime | None = None) -> str:
     return current.astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
-def format_total_time(seconds: float) -> str:
-    """Format accumulated practice time in a compact Russian form."""
+def format_total_time(seconds: float, *, ui_language: object = "auto") -> str:
+    """Format accumulated practice time in a compact localized form."""
+    language = resolve_ui_language(ui_language)
+    hour_unit = translate(language, "time.hour")
+    minute_unit = translate(language, "time.minute")
+    second_unit = translate(language, "time.second")
     total = max(0, int(round(float(seconds))))
     hours, remainder = divmod(total, 3600)
     minutes, secs = divmod(remainder, 60)
     if hours:
-        return f"{hours} ч {minutes} мин" if minutes else f"{hours} ч"
+        return f"{hours} {hour_unit} {minutes} {minute_unit}" if minutes else f"{hours} {hour_unit}"
     if minutes:
-        return f"{minutes} мин {secs} с" if secs else f"{minutes} мин"
-    return f"{secs} с"
+        return (
+            f"{minutes} {minute_unit} {secs} {second_unit}" if secs else f"{minutes} {minute_unit}"
+        )
+    return f"{secs} {second_unit}"
 
 
 def format_attempt_time(value: str, *, tz: tzinfo | None = None) -> str:

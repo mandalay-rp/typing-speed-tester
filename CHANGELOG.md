@@ -12,11 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In-app statistics and progress: completed tests are saved locally to `stats.toml` next to `config.toml` (up to 500 attempts), and the new `Статистика и прогресс` window shows the number of tests, total practice time, average and best Net CPM, average accuracy, Net CPM change versus the previous and first tests, a recent Net CPM bar chart, and a recent-results table.
 - Live target progress percentage in the header and in the results summary.
 - `F2` shortcut for opening statistics in the ready, error, and results states, plus a `Статистика` button in the results window; `Esc`, `F2`, or `Закрыть` closes the statistics window.
+- In-app localization for Russian and English: all visible interface text, dialogs, loading and error states, source labels, time units, validation/config/statistics messages, and command-line help/errors follow the active interface language. The language defaults to the system locale (Russian for a Russian primary locale, English otherwise) and can be overridden with the `ui_language` configuration key (`"auto"`, `"ru"`, or `"en"`).
+- `ui_language` configuration key, preserved across settings saves; the existing `language` key continues to select the Wikipedia edition independently.
 
 ### Changed
 
 - Every completed test (timeout, text completion, or early finish) is recorded once automatically; running-test restarts and failed loads are not recorded. Statistics write failures show a warning without interrupting the flow, and malformed stored entries are skipped on load.
-- Documentation and tests updated for statistics, persistence, progress display, and the new statistics window.
+- Interface helpers and error messages accept the resolved UI language, and keyboard-binding descriptions, CLI metavariables, and statistics/result labels are localized per instance.
+- Documentation and tests updated for statistics, persistence, progress display, the new statistics window, interface localization, and the `ui_language` setting.
 
 ## [0.1.7] - 2026-12-28
 

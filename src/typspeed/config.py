@@ -18,6 +18,11 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover - exercised on Python 3.10
     import tomli as tomllib
 
+from .localization import (
+    DEFAULT_UI_LANGUAGE,
+    normalize_ui_language,
+    translate,
+)
 from .texts import (
     DEFAULT_LANGUAGE,
     SourceError,
@@ -45,6 +50,7 @@ class AppConfig:
     custom_url: str = ""
     language: str = DEFAULT_LANGUAGE
     custom_file: str = ""
+    ui_language: str = DEFAULT_UI_LANGUAGE
 
 
 def sanitize_config(config: AppConfig) -> AppConfig:
@@ -71,12 +77,14 @@ def sanitize_config(config: AppConfig) -> AppConfig:
             custom_file = validate_file_path(custom_file)
         except SourceError:
             mode = "wikipedia"
+    ui_language = normalize_ui_language(config.ui_language)
     return AppConfig(
         duration_seconds=duration,
         source_mode=mode,
         custom_url=custom_url,
         language=language,
         custom_file=custom_file,
+        ui_language=ui_language,
     )
 
 
@@ -118,6 +126,8 @@ def load_config(path: Path | None = None) -> AppConfig:
     language = raw_language if isinstance(raw_language, str) else DEFAULT_LANGUAGE
     raw_file = data.get("custom_file", "")
     custom_file = raw_file if isinstance(raw_file, str) else ""
+    raw_ui_language = data.get("ui_language", DEFAULT_UI_LANGUAGE)
+    ui_language = raw_ui_language if isinstance(raw_ui_language, str) else DEFAULT_UI_LANGUAGE
     return sanitize_config(
         AppConfig(
             duration_seconds=duration,
@@ -125,6 +135,7 @@ def load_config(path: Path | None = None) -> AppConfig:
             custom_url=custom_url,
             language=language,
             custom_file=custom_file,
+            ui_language=ui_language,
         )
     )
 
@@ -139,6 +150,7 @@ def save_config(config: AppConfig, path: Path | None = None) -> None:
         "custom_url": sanitized.custom_url,
         "custom_file": sanitized.custom_file,
         "language": sanitized.language,
+        "ui_language": sanitized.ui_language,
     }
     text = tomli_w.dumps(payload)
     temporary_name: str | None = None
@@ -152,7 +164,14 @@ def save_config(config: AppConfig, path: Path | None = None) -> None:
         os.replace(temporary_name, config_path)
         temporary_name = None
     except OSError as exc:
-        raise ConfigError(f"Не удалось сохранить настройки в {config_path}: {exc}") from exc
+        raise ConfigError(
+            translate(
+                sanitized.ui_language,
+                "config.save_failed",
+                path=config_path,
+                error=exc,
+            )
+        ) from exc
     finally:
         if temporary_name is not None:
             with contextlib.suppress(OSError):

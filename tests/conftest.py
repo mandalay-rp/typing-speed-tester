@@ -27,3 +27,11 @@ def fake_clock() -> Callable[[], FakeClock]:
         return FakeClock(start)
 
     return factory
+
+
+@pytest.fixture(autouse=True)
+def deterministic_ui_locale(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Default tests to a Russian system locale unless a test overrides it."""
+    for variable in ("LC_ALL", "LC_MESSAGES", "LANGUAGE"):
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setenv("LANG", "ru_RU.UTF-8")

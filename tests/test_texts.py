@@ -174,6 +174,31 @@ def test_validate_language_rejects_non_string() -> None:
         validate_language(123)  # type: ignore[arg-type]
 
 
+def test_validation_errors_are_localized_in_english() -> None:
+    with pytest.raises(ValueError, match="Language code must be a string"):
+        validate_language(123, ui_language="en")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Enter a language code"):
+        validate_language("  ", ui_language="en")
+    with pytest.raises(ValueError, match="Invalid language code"):
+        validate_language("en us", ui_language="en")
+
+    with pytest.raises(SourceError, match="Enter a source URL"):
+        validate_url("", ui_language="en")
+    with pytest.raises(SourceError, match="must start with http"):
+        validate_url("ftp://example.com/text", ui_language="en")
+    with pytest.raises(SourceError, match="Enter a local file path"):
+        validate_file_path("  ", ui_language="en")
+    with pytest.raises(SourceError, match="File not found"):
+        validate_local_file("/definitely/missing.txt", ui_language="en")
+    with pytest.raises(ValueError, match="Offset must be an integer"):
+        select_target("abcdef", 60, offset=1.5, ui_language="en")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="Duration must be from 30 to 600"):
+        required_chars(10, ui_language="en")
+
+    with pytest.raises(ValueError, match="Длительность должна быть от 30 до 600"):
+        required_chars(10, ui_language="ru")
+
+
 @pytest.mark.parametrize(
     ("duration", "expected"),
     [(30, 450), (60, 900), (90, 1350), (300, 4500), (600, MAX_TARGET_CHARS)],
@@ -867,3 +892,56 @@ def test_fetch_wikipedia_text_rejects_invalid_needed_chars() -> None:
             fetch_wikipedia_text(client=client, needed_chars=0)
         with pytest.raises(ValueError):
             fetch_wikipedia_text(client=client, needed_chars=10, max_attempts=0)
+
+
+def test_source_fetch_errors_are_localized_in_english(tmp_path: Path) -> None:
+    def not_found(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, content=b"not found", headers={"Content-Type": "text/plain"})
+
+    with (
+        make_client(not_found) as client,
+        pytest.raises(SourceError, match="Server returned error 404"),
+    ):
+        fetch_url_text("https://example.com/missing", client=client, ui_language="en")
+
+    def timeout(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("too slow", request=request)
+
+    with make_client(timeout) as client, pytest.raises(SourceError, match="timed out after 3 s"):
+        fetch_url_text(
+            "https://example.com/slow",
+            client=client,
+            timeout=3,
+            ui_language="en",
+        )
+
+    missing = tmp_path / "missing.txt"
+    with pytest.raises(SourceError, match="File not found"):
+        fetch_file_text(str(missing), ui_language="en")
+
+    binary = tmp_path / "binary.dat"
+    binary.write_bytes(b"abc\x00def")
+    with pytest.raises(SourceError, match="binary data"):
+        fetch_file_text(str(binary), ui_language="en")
+
+    def missing_page(request: httpx.Request) -> httpx.Response:
+        return wiki_response("Пустая", "  ")
+
+    with (
+        make_client(missing_page) as client,
+        pytest.raises(SourceError, match="did not return article text"),
+    ):
+        fetch_wikipedia_text(client=client, needed_chars=50, max_attempts=1, ui_language="en")
+
+    def api_error(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            content=json.dumps({"error": {"code": "badrequest"}}).encode(),
+            headers={"Content-Type": "application/json"},
+        )
+
+    with (
+        make_client(api_error) as client,
+        pytest.raises(SourceError, match="Wikipedia returned an error: badrequest"),
+    ):
+        fetch_wikipedia_text(client=client, needed_chars=50, ui_language="en")

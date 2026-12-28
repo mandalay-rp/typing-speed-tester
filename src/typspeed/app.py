@@ -27,6 +27,7 @@ from .config import (
     sanitize_config,
     save_config,
 )
+from .localization import UiLanguage, resolve_ui_language, translate
 from .stats import (
     AttemptRecord,
     StatsError,
@@ -71,6 +72,7 @@ from .widgets import (
     TypingPane,
     TypingWorkspace,
     UrlInput,
+    localize_bindings,
 )
 
 WikipediaLoader = Callable[[], Awaitable[TextDocument]]
@@ -82,6 +84,17 @@ WallClock = Callable[[], datetime]
 NARROW_LAYOUT_WIDTH = 100
 COMPACT_HINT_WIDTH = 76
 TIMER_INTERVAL_SECONDS = 0.1
+
+_BINDING_KEYS = {
+    "finish_early": "app.binding.finish_early",
+    "leave_url_input": "app.binding.leave_input",
+    "restart_test": "app.binding.restart_test",
+    "show_stats": "common.statistics",
+    "new_text": "app.binding.new_text",
+    "duration_down": "app.binding.duration_down",
+    "duration_up": "app.binding.duration_up",
+    "quit": "app.binding.quit",
+}
 
 
 class Phase(Enum):
@@ -103,14 +116,14 @@ class TypspeedApp(App[None]):
     ENABLE_COMMAND_PALETTE = False
 
     BINDINGS = [
-        Binding("escape", "finish_early", "Завершить тест", key_display="Esc"),
-        Binding("escape", "leave_url_input", "К печати", key_display="Esc"),
-        Binding("ctrl+r", "restart_test", "Заново", key_display="Ctrl+R"),
-        Binding("f2", "show_stats", "Статистика", key_display="F2"),
-        Binding("f5", "new_text", "Другой текст", key_display="F5"),
-        Binding("left", "duration_down", "−30 с", key_display="←"),
-        Binding("right", "duration_up", "+30 с", key_display="→"),
-        Binding("ctrl+q", "quit", "Выход", key_display="Ctrl+Q", priority=True),
+        Binding("escape", "finish_early", "Finish test", key_display="Esc"),
+        Binding("escape", "leave_url_input", "Back to typing", key_display="Esc"),
+        Binding("ctrl+r", "restart_test", "Restart", key_display="Ctrl+R"),
+        Binding("f2", "show_stats", "Statistics", key_display="F2"),
+        Binding("f5", "new_text", "Another text", key_display="F5"),
+        Binding("left", "duration_down", "−30 s", key_display="←"),
+        Binding("right", "duration_up", "+30 s", key_display="→"),
+        Binding("ctrl+q", "quit", "Quit", key_display="Ctrl+Q", priority=True),
     ]
 
     def __init__(
@@ -141,6 +154,9 @@ class TypspeedApp(App[None]):
             else load_config(self._config_path)
         )
         self.config: AppConfig = initial
+        self._ui_language: UiLanguage = resolve_ui_language(initial.ui_language)
+        self.sub_title = translate(self._ui_language, "app.subtitle")
+        localize_bindings(self._bindings, _BINDING_KEYS, self._ui_language)
         self._saved_config: AppConfig = (
             sanitize_config(replace(saved_config)) if saved_config is not None else replace(initial)
         )
@@ -149,7 +165,11 @@ class TypspeedApp(App[None]):
         else:
 
             async def _default_wikipedia_loader() -> TextDocument:
-                return await asyncio.to_thread(fetch_wikipedia_text, language=self.config.language)
+                return await asyncio.to_thread(
+                    fetch_wikipedia_text,
+                    language=self.config.language,
+                    ui_language=self._ui_language,
+                )
 
             self._wikipedia_loader = _default_wikipedia_loader
 
@@ -158,7 +178,11 @@ class TypspeedApp(App[None]):
         else:
 
             async def _default_url_loader(url: str) -> TextDocument:
-                return await asyncio.to_thread(fetch_url_text, url)
+                return await asyncio.to_thread(
+                    fetch_url_text,
+                    url,
+                    ui_language=self._ui_language,
+                )
 
             self._url_loader = _default_url_loader
 
@@ -167,7 +191,11 @@ class TypspeedApp(App[None]):
         else:
 
             async def _default_file_loader(path: str) -> TextDocument:
-                return await asyncio.to_thread(fetch_file_text, path)
+                return await asyncio.to_thread(
+                    fetch_file_text,
+                    path,
+                    ui_language=self._ui_language,
+                )
 
             self._file_loader = _default_file_loader
 
@@ -219,30 +247,57 @@ class TypspeedApp(App[None]):
     def compose(self) -> ComposeResult:
         yield HeaderBar(id="header")
         with Container(id="body"):
-            yield TypingWorkspace(id="workspace")
-            yield LoadingPanel(id="loading_panel")
-            yield ErrorPanel(id="error_panel")
+            yield TypingWorkspace(id="workspace", ui_language=self._ui_language)
+            yield LoadingPanel(id="loading_panel", ui_language=self._ui_language)
+            yield ErrorPanel(id="error_panel", ui_language=self._ui_language)
         yield Static("", id="notice")
         with Container(id="controls"):
             with Horizontal(id="time_row", classes="controls_row"):
-                yield Static("Время", classes="control_label")
-                yield MouseButton("−30 с", id="time_down", compact=True)
+                yield Static(self._text("common.time"), classes="control_label")
+                yield MouseButton(
+                    self._text("controls.duration_down"),
+                    id="time_down",
+                    compact=True,
+                )
                 yield Static(
                     format_clock(self.config.duration_seconds),
                     id="duration_value",
                 )
-                yield MouseButton("+30 с", id="time_up", compact=True)
+                yield MouseButton(
+                    self._text("controls.duration_up"),
+                    id="time_up",
+                    compact=True,
+                )
                 yield Static("", id="controls_hint")
             with Horizontal(id="url_row", classes="controls_row"):
-                yield Static("URL", classes="control_label")
+                yield Static(self._text("common.url"), classes="control_label")
                 yield UrlInput(value=self.config.custom_url, id="url_input")
-                yield Button("Загрузить", id="load_url", variant="primary", compact=True)
-                yield Button("Википедия", id="load_wiki", compact=True)
-                yield Button("Повторить", id="retry_load", variant="warning", compact=True)
+                yield Button(
+                    self._text("controls.load_url"),
+                    id="load_url",
+                    variant="primary",
+                    compact=True,
+                )
+                yield Button(
+                    self._text("controls.wikipedia"),
+                    id="load_wiki",
+                    compact=True,
+                )
+                yield Button(
+                    self._text("common.retry"),
+                    id="retry_load",
+                    variant="warning",
+                    compact=True,
+                )
             with Horizontal(id="file_row", classes="controls_row"):
-                yield Static("Файл", classes="control_label")
+                yield Static(self._text("common.file"), classes="control_label")
                 yield FileInput(value=self.config.custom_file, id="file_input")
-                yield Button("Открыть", id="load_file", variant="primary", compact=True)
+                yield Button(
+                    self._text("controls.open_file"),
+                    id="load_file",
+                    variant="primary",
+                    compact=True,
+                )
         yield Footer(show_command_palette=False)
 
     def on_mount(self) -> None:
@@ -281,20 +336,27 @@ class TypspeedApp(App[None]):
         wide = self.size.width >= COMPACT_HINT_WIDTH
         if self._session is None:
             if self._is_loading:
-                return "Загрузка текста…"
+                return self._text("loading.text")
             if self._last_attempt_mode == "url":
-                return "Исправьте URL или нажмите «Повторить»" if wide else "Исправьте URL"
+                key = "hint.fix_url" if wide else "hint.fix_url_compact"
+                return self._text(key)
             if self._last_attempt_mode == "file":
-                return "Исправьте путь или нажмите «Повторить»" if wide else "Исправьте путь"
-            return "Нажмите «Повторить»" if wide else "Повторите"
+                key = "hint.fix_path" if wide else "hint.fix_path_compact"
+                return self._text(key)
+            key = "hint.retry" if wide else "hint.retry_compact"
+            return self._text(key)
         if self._is_loading:
-            return "Загрузка текста…"
-        return "Печатайте, чтобы начать · Tab — URL / файл" if wide else "Печатайте, чтобы начать"
+            return self._text("loading.text")
+        key = "hint.ready" if wide else "hint.ready_compact"
+        return self._text(key)
 
     def _initialize(self) -> None:
         if self.config.source_mode == "url":
             try:
-                url = validate_url(self.config.custom_url)
+                url = validate_url(
+                    self.config.custom_url,
+                    ui_language=self._ui_language,
+                )
             except SourceError as exc:
                 self._set_load_error(
                     str(exc),
@@ -307,7 +369,10 @@ class TypspeedApp(App[None]):
             self._start_load("url", url, persist_source=False)
         elif self.config.source_mode == "file":
             try:
-                file_path = validate_local_file(self.config.custom_file)
+                file_path = validate_local_file(
+                    self.config.custom_file,
+                    ui_language=self._ui_language,
+                )
             except SourceError as exc:
                 self._set_load_error(
                     str(exc),
@@ -356,15 +421,27 @@ class TypspeedApp(App[None]):
         """Path of the local statistics file."""
         return self._stats_path
 
+    @property
+    def ui_language(self) -> UiLanguage:
+        """Resolved interface language for this run."""
+        return self._ui_language
+
+    def _text(self, key: str, /, **values: object) -> str:
+        return translate(self._ui_language, key, **values)
+
     def _source_label(self) -> str:
         if self._document is None:
             return ""
-        title = self._document.title or "без названия"
+        title = self._document.title or self._text("source.untitled")
         if self.config.source_mode == "url":
-            return f"URL · {title}"
+            return self._text("source.url", title=title)
         if self.config.source_mode == "file":
-            return f"Файл · {title}"
-        return f"Wikipedia {self.config.language.upper()} · «{title}»"
+            return self._text("source.file", title=title)
+        return self._text(
+            "source.wikipedia",
+            code=self.config.language.upper(),
+            title=title,
+        )
 
     def _binding_state(self) -> tuple[object, ...]:
         return (
@@ -424,10 +501,16 @@ class TypspeedApp(App[None]):
         self._notice.display = notice_visible
         if notice_visible:
             if self._is_loading:
-                self._notice.update(Text("Загружаю текст…", style="dim"))
+                self._notice.update(Text(self._text("loading.active"), style="dim"))
             else:
                 self._notice.update(
-                    Text(f"Не удалось загрузить: {self._load_error}", style="bold red")
+                    Text(
+                        self._text(
+                            "error.notice",
+                            message=self._load_error or "",
+                        ),
+                        style="bold red",
+                    )
                 )
 
         self._controls_hint.update(self._hint_text())
@@ -441,6 +524,7 @@ class TypspeedApp(App[None]):
             self._pool_text,
             self.config.duration_seconds,
             offset=self._target_offset,
+            ui_language=self._ui_language,
         )
 
     def _advance_progress(self) -> None:
@@ -456,6 +540,7 @@ class TypspeedApp(App[None]):
             self._target_text,
             self.config.duration_seconds,
             clock=self._clock,
+            ui_language=self._ui_language,
         )
 
     def _render_target_pane(self) -> None:
@@ -473,21 +558,28 @@ class TypspeedApp(App[None]):
         if not self._widgets_ready:
             return
         session = self._session
-        time_metric = ("Время", format_clock(self.config.duration_seconds), "bold")
+        time_metric = (
+            self._text("common.time"),
+            format_clock(self.config.duration_seconds),
+            "bold",
+        )
         if session is None:
             if self._is_loading:
-                self._header.set_content("Загрузка текста…", [time_metric])
+                self._header.set_content(self._text("loading.text"), [time_metric])
             else:
-                self._header.set_content("Источник не загружен", [time_metric])
+                self._header.set_content(
+                    self._text("error.source_not_loaded"),
+                    [time_metric],
+                )
             return
 
         source = self._source_label()
         if session.state is TestState.READY:
             metrics = [
                 time_metric,
-                ("Net CPM", "—", "dim"),
-                ("Точность", "—", "dim"),
-                ("Прогресс", "—", "dim"),
+                (self._text("common.net_cpm"), "—", "dim"),
+                (self._text("common.accuracy"), "—", "dim"),
+                (self._text("common.progress"), "—", "dim"),
             ]
         else:
             snapshot = session.metrics()
@@ -495,10 +587,22 @@ class TypspeedApp(App[None]):
             time_style = "bold yellow" if session.state is TestState.RUNNING else "bold"
             progress = max(0, min(100, int(round(snapshot.progress * 100))))
             metrics = [
-                ("Осталось", time_value, time_style),
-                ("Net CPM", str(int(round(snapshot.net_cpm))), "bold green"),
-                ("Точность", f"{snapshot.accuracy:.1f}%", "bold cyan"),
-                ("Прогресс", f"{progress}%", "bold magenta"),
+                (self._text("common.remaining"), time_value, time_style),
+                (
+                    self._text("common.net_cpm"),
+                    str(int(round(snapshot.net_cpm))),
+                    "bold green",
+                ),
+                (
+                    self._text("common.accuracy"),
+                    f"{snapshot.accuracy:.1f}%",
+                    "bold cyan",
+                ),
+                (
+                    self._text("common.progress"),
+                    f"{progress}%",
+                    "bold magenta",
+                ),
             ]
         self._header.set_content(source, metrics)
 
@@ -537,23 +641,27 @@ class TypspeedApp(App[None]):
                 document = await self._wikipedia_loader()
             elif mode == "url":
                 if source is None:
-                    raise SourceError("Введите URL источника.")
+                    raise SourceError(self._text("error.url_required"))
                 document = await self._url_loader(source)
             elif mode == "file":
                 if source is None:
-                    raise SourceError("Укажите путь к локальному файлу.")
+                    raise SourceError(self._text("error.file_required"))
                 document = await self._file_loader(source)
             else:
-                raise SourceError("Неизвестный источник текста.")
-            target = select_target(document.text, self.config.duration_seconds)
+                raise SourceError(self._text("error.unknown_source"))
+            target = select_target(
+                document.text,
+                self.config.duration_seconds,
+                ui_language=self._ui_language,
+            )
             if not target:
-                raise SourceError("Источник не содержит текста для набора.")
+                raise SourceError(self._text("error.empty_source"))
         except asyncio.CancelledError:
             raise
         except SourceError as exc:
             self._handle_load_failure(str(exc))
         except Exception as exc:  # noqa: BLE001 - unexpected loader failures must stay in the UI
-            self._handle_load_failure(f"Не удалось загрузить текст: {exc}")
+            self._handle_load_failure(self._text("error.generic", error=exc))
         else:
             self._handle_load_success(document, mode, source, persist_source)
 
@@ -636,7 +744,7 @@ class TypspeedApp(App[None]):
             return
         raw_value = self._url_input.value
         try:
-            url = validate_url(raw_value)
+            url = validate_url(raw_value, ui_language=self._ui_language)
         except SourceError as exc:
             self._set_load_error(
                 str(exc),
@@ -650,7 +758,7 @@ class TypspeedApp(App[None]):
     def _normalized_file_input(self) -> str:
         raw_value = self._file_input.value
         try:
-            return validate_file_path(raw_value)
+            return validate_file_path(raw_value, ui_language=self._ui_language)
         except SourceError:
             return raw_value.strip()
 
@@ -659,7 +767,7 @@ class TypspeedApp(App[None]):
             return
         raw_value = self._file_input.value
         try:
-            file_path = validate_local_file(raw_value)
+            file_path = validate_local_file(raw_value, ui_language=self._ui_language)
         except SourceError as exc:
             self._set_load_error(
                 str(exc),
@@ -700,7 +808,10 @@ class TypspeedApp(App[None]):
             return
         if self.config.source_mode == "url":
             try:
-                url = validate_url(self.config.custom_url)
+                url = validate_url(
+                    self.config.custom_url,
+                    ui_language=self._ui_language,
+                )
             except SourceError as exc:
                 self._set_load_error(
                     str(exc),
@@ -712,7 +823,10 @@ class TypspeedApp(App[None]):
             self._start_load("url", url, persist_source=False)
         elif self.config.source_mode == "file":
             try:
-                file_path = validate_local_file(self.config.custom_file)
+                file_path = validate_local_file(
+                    self.config.custom_file,
+                    ui_language=self._ui_language,
+                )
             except SourceError as exc:
                 self._set_load_error(
                     str(exc),
@@ -777,7 +891,7 @@ class TypspeedApp(App[None]):
         self._record_attempt(metrics, reason)
         self._refresh_all()
         self.push_screen(
-            ResultScreen(metrics, reason),
+            ResultScreen(metrics, reason, ui_language=self._ui_language),
             callback=self._on_result_closed,
         )
 
@@ -798,7 +912,11 @@ class TypspeedApp(App[None]):
         )
         self._stats = append_attempt(self._stats, attempt)
         try:
-            save_stats(self._stats, self._stats_path)
+            save_stats(
+                self._stats,
+                self._stats_path,
+                ui_language=self._ui_language,
+            )
         except StatsError as exc:
             self.notify(str(exc), severity="warning", timeout=6)
 
@@ -829,6 +947,7 @@ class TypspeedApp(App[None]):
                 self._target_text,
                 new_duration,
                 clock=self._clock,
+                ui_language=self._ui_language,
             )
         self._refresh_all()
         if self.phase is Phase.READY:
@@ -892,6 +1011,7 @@ class TypspeedApp(App[None]):
             self._target_text,
             self.config.duration_seconds,
             clock=self._clock,
+            ui_language=self._ui_language,
         )
         self._refresh_all()
         self._focus_workspace()
@@ -899,7 +1019,7 @@ class TypspeedApp(App[None]):
     def action_show_stats(self) -> None:
         if self._is_loading or self.phase is Phase.RUNNING or isinstance(self.screen, StatsScreen):
             return
-        self.push_screen(StatsScreen(self._stats))
+        self.push_screen(StatsScreen(self._stats, ui_language=self._ui_language))
 
     def action_new_text(self) -> None:
         if self.phase is Phase.READY and not self._is_loading:

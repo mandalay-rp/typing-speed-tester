@@ -8,6 +8,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
 
+from .localization import translate
+
 MIN_DURATION_SECONDS = 30
 MAX_DURATION_SECONDS = 600
 DURATION_STEP_SECONDS = 30
@@ -16,16 +18,27 @@ DEFAULT_DURATION_SECONDS = 60
 Clock = Callable[[], float]
 
 
-def validate_duration(seconds: int) -> int:
+def validate_duration(seconds: int, *, ui_language: object = "auto") -> int:
     """Validate a test duration in seconds and return it unchanged."""
     if isinstance(seconds, bool) or not isinstance(seconds, int):
-        raise ValueError("Длительность должна быть целым числом секунд.")
+        raise ValueError(translate(ui_language, "typing.duration.not_int"))
     if not MIN_DURATION_SECONDS <= seconds <= MAX_DURATION_SECONDS:
         raise ValueError(
-            f"Длительность должна быть от {MIN_DURATION_SECONDS} до {MAX_DURATION_SECONDS} секунд."
+            translate(
+                ui_language,
+                "typing.duration.range",
+                min=MIN_DURATION_SECONDS,
+                max=MAX_DURATION_SECONDS,
+            )
         )
     if seconds % DURATION_STEP_SECONDS != 0:
-        raise ValueError(f"Длительность должна быть кратна {DURATION_STEP_SECONDS} секундам.")
+        raise ValueError(
+            translate(
+                ui_language,
+                "typing.duration.step",
+                step=DURATION_STEP_SECONDS,
+            )
+        )
     return seconds
 
 
@@ -80,11 +93,13 @@ class TypingSession:
         duration_seconds: int = DEFAULT_DURATION_SECONDS,
         *,
         clock: Clock = time.monotonic,
+        ui_language: object = "auto",
     ) -> None:
+        self._ui_language = ui_language
         if not isinstance(target, str) or not target:
-            raise ValueError("Текст для набора не должен быть пустым.")
+            raise ValueError(translate(self._ui_language, "typing.target.empty"))
         self._target = target
-        self._duration = validate_duration(duration_seconds)
+        self._duration = validate_duration(duration_seconds, ui_language=self._ui_language)
         self._clock = clock
         self._typed: list[str] = []
         self._state = TestState.READY
@@ -166,7 +181,7 @@ class TypingSession:
     def type_char(self, char: str, now: float | None = None) -> bool:
         """Type one character. Returns True only if the character was accepted."""
         if not isinstance(char, str) or len(char) != 1:
-            raise ValueError("Один ввод должен содержать ровно один символ.")
+            raise ValueError(translate(self._ui_language, "typing.char.single"))
         current = self._now(now)
         if self._state is TestState.FINISHED:
             return False
