@@ -137,3 +137,17 @@ def test_translate_returns_localized_formatted_messages() -> None:
     assert translate("ru", "source.wikipedia", code="RU", title="Кошка") == (
         "Wikipedia RU · «Кошка»"
     )
+
+
+def test_russian_metric_labels_are_translated_and_english_ones_are_unchanged() -> None:
+    assert translate("ru", "common.net_cpm") == "Чистые символы/мин"
+    assert translate("ru", "common.gross_cpm") == "Все нажатия/мин"
+    assert translate("ru", "stats.metric.avg_net") == "Средняя чистая скорость"
+    assert translate("ru", "stats.metric.best_net") == "Лучшая чистая скорость"
+    assert translate("ru", "stats.section.progress") == "Динамика чистой скорости"
+
+    assert translate("en", "common.net_cpm") == "Net CPM"
+    assert translate("en", "common.gross_cpm") == "Gross CPM"
+    assert translate("en", "stats.metric.avg_net") == "Average Net CPM"
+    assert translate("en", "stats.metric.best_net") == "Best Net CPM"
+    assert translate("en", "stats.section.progress") == "Net CPM progress"

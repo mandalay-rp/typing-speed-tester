@@ -227,7 +227,7 @@ async def test_startup_loads_wikipedia_and_shows_ready_workspace(
         assert "Typspeed" in header
         assert "Wikipedia EN · «Тестовая статья»" in header
         assert "Время 1:00" in header
-        assert "Net CPM —" in header
+        assert "Чистые символы/мин —" in header
         assert "Точность —" in header
         assert "Печатайте, чтобы начать" in str(app._controls_hint.content)
         assert "1:00" in str(app._duration_value.content)
@@ -414,7 +414,7 @@ async def test_typing_live_metrics_backspace_and_early_finish(
         assert app.session.wrong_keystrokes == 2
         header = header_text(app)
         assert "Осталось 0:30" in header
-        assert "Net CPM 4" in header
+        assert "Чистые символы/мин 4" in header
         assert "Точность 50.0%" in header
 
         await pilot.press("backspace")
@@ -435,6 +435,13 @@ async def test_typing_live_metrics_backspace_and_early_finish(
         assert static_text(app, "#result-gross") == "8.0"
         assert static_text(app, "#result-accuracy") == "50.0%"
         assert static_text(app, "#result-time") == "0:30.0"
+        metric_labels = [str(widget.content) for widget in app.screen.query(".metric-label")]
+        assert metric_labels == [
+            "Чистые символы/мин",
+            "Все нажатия/мин",
+            "Точность",
+            "Время",
+        ]
         detail = static_text(app, "#result-detail")
         assert "Верных: 2 из 3" in detail
         assert "Нажатий: 4" in detail
@@ -576,7 +583,7 @@ async def test_results_ctrl_r_and_escape_retry_same_text_without_reloading(
         assert app.session.typed == ""
         assert isinstance(app.focused, TypingWorkspace)
         assert "Время 1:00" in header_text(app)
-        assert "Net CPM —" in header_text(app)
+        assert "Чистые символы/мин —" in header_text(app)
 
         await pilot.press("a", "b", "c")
         await pilot.pause()
@@ -1936,6 +1943,16 @@ async def test_stats_screen_loads_saved_history_and_shows_aggregate_progress(
             static_text(app, "#stats-trend")
             == "К прошлому тесту: +60.0 CPM · к первому: +110.0 CPM"
         )
+        stats_labels = [str(widget.content) for widget in app.screen.query(".metric-label")]
+        assert stats_labels == [
+            "Тестов",
+            "Время",
+            "Средняя чистая скорость",
+            "Лучшая чистая скорость",
+            "Средняя точность",
+            "Динамика",
+        ]
+        assert static_text(app, ".stats-section-title") == "Динамика чистой скорости"
         chart = static_text(app, "#stats-chart")
         assert "#  1" in chart
         assert "#  2" in chart
@@ -1943,6 +1960,8 @@ async def test_stats_screen_loads_saved_history_and_shows_aggregate_progress(
         assert "100.0" in chart
         assert "210.0" in chart
         history = static_text(app, "#stats-history")
+        assert "Чистые символы/мин" in history.splitlines()[0]
+        assert "Net CPM" not in history
         assert "Файл · article.txt" in history
         assert history.splitlines()[1].lstrip().startswith("3 ")
 

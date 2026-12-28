@@ -497,10 +497,11 @@ def build_history_lines(
     number_header = translate(language, "stats.history.number")
     date_header = translate(language, "stats.history.date")
     net_header = translate(language, "common.net_cpm")
+    net_width = max(7, cell_len(net_header))
     accuracy_header = translate(language, "stats.history.accuracy")
     source_header = translate(language, "stats.history.source")
     lines.append(
-        f"{number_header:>3}  {date_header:<11}  {net_header:>7}  "
+        f"{number_header:>3}  {date_header:<11}  {net_header:>{net_width}}  "
         f"{accuracy_header:>6}  {source_header}",
         style="dim",
     )
@@ -512,7 +513,7 @@ def build_history_lines(
         lines.append("\n")
         lines.append(f"{number:>3}  ", style="dim")
         lines.append(f"{timestamp:<11}  ", style="dim")
-        lines.append(f"{format_cpm(attempt.net_cpm):>7}  ", style="green")
+        lines.append(f"{format_cpm(attempt.net_cpm):>{net_width}}  ", style="green")
         lines.append(f"{format_accuracy(attempt.accuracy):>6}  ", style="cyan")
         lines.append_text(source)
     return lines
@@ -569,7 +570,12 @@ class StatsScreen(ModalScreen[None]):
         card_width = min(88, max(20, int(terminal_width * 0.94)))
         usable_width = max(16, card_width - 8)
         bar_width = max(4, min(18, usable_width - 42))
-        source_width = max(0, min(36, usable_width - 35))
+        net_header_width = max(
+            7,
+            cell_len(translate(self._ui_language, "common.net_cpm")),
+        )
+        fixed_history_width = 35 + (net_header_width - 7)
+        source_width = max(0, min(36, usable_width - fixed_history_width))
         return bar_width, source_width
 
     def compose(self) -> ComposeResult:

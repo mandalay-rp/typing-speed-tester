@@ -179,14 +179,15 @@ The labels used in the English interface and their Russian equivalents are:
 | `Text to type` | `Текст для набора` | Target text pane |
 | `Time` / `Time left` | `Время` / `Осталось` | Selected duration / time remaining / total practice time in statistics |
 | `Accuracy` / `Progress` | `Точность` / `Прогресс` | Accuracy / current target progress percentage |
+| `Net CPM` / `Gross CPM` | `Чистые символы/мин` / `Все нажатия/мин` | Correct characters per minute / all printable keystrokes per minute |
 | `Load` / `Open` | `Загрузить` / `Открыть` | Load the URL field / load the local file path field |
 | `Wikipedia` | `Википедия` | Load a new random Wikipedia article |
 | `Retry` | `Повторить` | Retry the last failed load |
 | `Continue` / `New text` | `Продолжить` / `Новый текст` | Continue the same text from the last typed position / load the next text |
 | `Close` / `Statistics` | `Закрыть` / `Статистика` | Close a results or statistics window / open statistics from results |
 | `Statistics and progress` | `Статистика и прогресс` | Statistics window title |
-| `Tests` / `Average Net CPM` / `Best Net CPM` / `Average accuracy` | `Тестов` / `Средний Net CPM` / `Лучший Net CPM` / `Средняя точность` | Statistics summary cards |
-| `Change` / `Net CPM progress` | `Динамика` / `Динамика Net CPM` | Net CPM change versus the previous test / progress chart heading |
+| `Tests` / `Average Net CPM` / `Best Net CPM` / `Average accuracy` | `Тестов` / `Средняя чистая скорость` / `Лучшая чистая скорость` / `Средняя точность` | Statistics summary cards |
+| `Change` / `Net CPM progress` | `Динамика` / `Динамика чистой скорости` | Net CPM change versus the previous test / progress chart heading |
 | `Recent results` | `Последние результаты` | Recent results table heading |
 | `Correct` / `Keystrokes` / `Text` / `Progress` | `Верных` / `Нажатий` / `Текст` / `Прогресс` | Values in the results summary line |
 

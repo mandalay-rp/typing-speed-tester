@@ -140,7 +140,10 @@ def test_history_lines_are_newest_first_and_truncate_sources() -> None:
         ui_language="ru",
     ).plain.splitlines()
     assert lines[0].startswith("  №")
+    assert "Чистые символы/мин" in lines[0]
+    assert "Net CPM" not in lines[0]
     assert "Источник" in lines[0]
+    assert lines[0].index("Точн.") == lines[1].index("93.0%")
     assert lines[1].lstrip().startswith("3 ")
     assert lines[2].lstrip().startswith("2 ")
     assert "Очень длинн…" in lines[1]
@@ -151,6 +154,7 @@ def test_history_lines_header_is_localized_in_english() -> None:
     attempts = (attempt(1, source="Wikipedia EN"),)
     lines = build_history_lines(attempts, ui_language="en").plain.splitlines()
     assert "#" in lines[0]
+    assert "Net CPM" in lines[0]
     assert "Date" in lines[0]
     assert "Acc." in lines[0]
     assert "Source" in lines[0]
