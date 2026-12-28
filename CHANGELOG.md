@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- GitHub release workflow that verifies version tags, builds and smoke-tests the wheel and source distribution, and creates a GitHub release with the matching changelog entry and artifacts.
+
 ## [0.1.6] - 2026-12-28
 
 ### Changed

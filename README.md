@@ -462,6 +462,14 @@ Runtime dependencies are declared in `pyproject.toml`: `textual`, `httpx`, `beau
 `platformdirs`, `tomli-w`, and `tomli` on Python 3.10. Development dependencies live in the `dev` dependency
 group: `pytest`, `pytest-asyncio`, and `ruff`. `uv.lock` is committed for reproducible environments.
 
+### Releases
+
+Each new application version gets a GitHub release at the matching `v<version>` tag (for example `v0.1.6`).
+The [`Release`](.github/workflows/release.yml) workflow runs on version tags, verifies that the tag matches
+`pyproject.toml`, builds and smoke-tests the distributions, extracts the matching `CHANGELOG.md` section,
+and creates the GitHub release with the wheel and source distribution attached. A push to `main` also creates
+the release for the current package version if its tag already exists and the release is missing.
+
 ### Project layout
 
 ```text
@@ -473,6 +481,7 @@ CHANGELOG.md                   release history
 LICENSE                        MIT license
 docs/                          SVG screenshots used in the READMEs
 .github/workflows/ci.yml       tests on Python 3.10–3.14, lint, build, smoke tests
+.github/workflows/release.yml  GitHub release creation for version tags
 src/typspeed/
   __init__.py                  package version
   __main__.py                  python -m typspeed entry point
