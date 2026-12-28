@@ -8,10 +8,12 @@ import re
 import stat
 import unicodedata
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
+from anyascii import anyascii
 from bs4 import BeautifulSoup
 
 from . import __version__
@@ -311,6 +313,20 @@ def validate_local_file(path: str) -> str:
     return candidate
 
 
+def _ascii_letter_decomposition(char: str) -> str | None:
+    """Return plain ASCII letters for a compatibility/decomposable Latin letter."""
+    decomposed = unicodedata.normalize("NFKD", char)
+    stripped = "".join(
+        part
+        for part in decomposed
+        if not unicodedata.combining(part) and not unicodedata.category(part).startswith("M")
+    )
+    if stripped and stripped.isascii() and stripped.isalpha():
+        return stripped
+    return None
+
+
+@lru_cache(maxsize=4096)
 def _simplify_character(char: str) -> str:
     replacement = _CHAR_REPLACEMENTS.get(char)
     if replacement is not None:
@@ -320,15 +336,19 @@ def _simplify_character(char: str) -> str:
     category = unicodedata.category(char)
     if category.startswith("M"):
         return ""
-    if unicodedata.name(char, "").startswith("LATIN"):
-        decomposed = unicodedata.normalize("NFKD", char)
-        stripped = "".join(
-            part
-            for part in decomposed
-            if not unicodedata.combining(part) and not unicodedata.category(part).startswith("M")
-        )
-        if stripped and stripped.isascii():
-            return stripped
+    if category.startswith("L"):
+        name = unicodedata.name(char, "")
+        if name.startswith("CYRILLIC "):
+            return char
+        decomposed = _ascii_letter_decomposition(char)
+        if decomposed is not None:
+            return decomposed
+        if name.startswith("LATIN"):
+            return char
+        # Every letter outside Latin and Cyrillic is transliterated to Latin;
+        # AnyAscii returns an empty string when no transliteration exists.
+        transliterated = anyascii(char).strip().replace("?", "")
+        return transliterated
     return char
 
 
@@ -339,6 +359,8 @@ def normalize_text(raw: str) -> str:
     invisible characters are removed, and hard-to-type characters are replaced
     with simple keyboard equivalents (``ё`` -> ``е``, curly quotes -> straight
     quotes, long dashes -> ``-``, ellipsis -> ``...``, Latin accents removed).
+    Letters outside the Latin and Cyrillic alphabets are transliterated to
+    Latin or deleted when no transliteration is available.
     """
     if not raw:
         return ""

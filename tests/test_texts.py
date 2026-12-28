@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
@@ -109,6 +110,46 @@ def test_normalize_text_replaces_hard_to_type_characters(raw: str, expected: str
     result = normalize_text(raw)
     assert result == expected
     assert normalize_text(result) == result
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("Ελληνικά", "Ellinika"),
+        ("αβγδεζηθικλμνξοπρστυφχψω ς", "avgdezithiklmnxoprstyfchpso s"),
+        ("שלום", "slvm"),
+        ("مرحبا بالعالم", "mrhb bl`lm"),
+        ("გამარჯობა", "gamarjoba"),
+        ("Բարև աշխարհ", "Barev ashkharh"),
+        ("こんにちは", "konnichiha"),
+        ("カタカナ", "katakana"),
+        ("你好世界", "NiHaoShiJie"),
+        ("안녕하세요", "AnNyeongHaSeYo"),
+    ],
+)
+def test_normalize_text_transliterates_non_latin_non_cyrillic_letters(
+    raw: str, expected: str
+) -> None:
+    result = normalize_text(raw)
+    assert result == expected
+    assert normalize_text(result) == result
+    assert not any(
+        unicodedata.category(char).startswith("L")
+        and not unicodedata.name(char, "").startswith("CYRILLIC")
+        and not char.isascii()
+        for char in result
+    )
+
+
+def test_normalize_text_deletes_non_transliterable_letters() -> None:
+    assert normalize_text("до𒀀после") == "допосле"
+    assert normalize_text("left 𒀀 right") == "left right"
+    assert normalize_text("𒀀𒀁") == ""
+    assert normalize_text("a𐊱b") == "ab"
+
+
+def test_normalize_text_simplifies_compatibility_latin_letters() -> None:
+    assert normalize_text("Ａ 𝐁 K Å") == "A B K A"
 
 
 def test_validate_language_and_wikipedia_api_url() -> None:

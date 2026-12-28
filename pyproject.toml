@@ -1,6 +1,6 @@
 [project]
 name = "typing-speed-tester"
-version = "0.1.5"
+version = "0.1.6"
 description = "Terminal typing speed tester with Net/Gross CPM, live accuracy, adjustable duration, and custom online and local text sources."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -37,6 +37,7 @@ classifiers = [
     "Topic :: Utilities",
 ]
 dependencies = [
+    "anyascii>=0.3.3,<0.4",
     "beautifulsoup4>=4.12,<5",
     "httpx>=0.27,<1",
     "platformdirs>=4,<5",

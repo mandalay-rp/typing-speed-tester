@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-28
+
+### Changed
+
+- Letters outside the Latin and Cyrillic alphabets are now transliterated to Latin with AnyAscii or deleted when no transliteration exists; compatibility Latin forms such as fullwidth and mathematical letters are simplified to ASCII.
+- Added `anyascii` as a runtime dependency and updated documentation and tests for the new text-cleaning rule.
+
 ## [0.1.5] - 2026-12-28
 
 ### Added
