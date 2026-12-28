@@ -18,8 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Every completed test (timeout, text completion, or early finish) is recorded once automatically; running-test restarts and failed loads are not recorded. Statistics write failures show a warning without interrupting the flow, and malformed stored entries are skipped on load.
+- The results window now defaults to continuing the same text from the last typed position: `Enter` and the primary `Продолжить` / `Continue` button continue the current text, while `F5` / `Новый текст` (`New text`) loads the next text; `Ctrl+R` remains a continue shortcut.
 - Interface helpers and error messages accept the resolved UI language, and keyboard-binding descriptions, CLI metavariables, and statistics/result labels are localized per instance.
-- Documentation and tests updated for statistics, persistence, progress display, the new statistics window, interface localization, and the `ui_language` setting.
+- Documentation and tests updated for statistics, persistence, progress display, the new statistics window, interface localization, the `ui_language` setting, and the results-window default action.
 
 ## [0.1.7] - 2026-12-28
 

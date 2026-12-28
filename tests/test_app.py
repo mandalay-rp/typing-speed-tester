@@ -497,7 +497,7 @@ async def test_late_character_after_deadline_is_ignored_and_finishes_test(
         assert static_text(app, "#result-reason") == "Время вышло"
 
 
-async def test_completing_text_opens_results_and_enter_loads_new_text(
+async def test_completing_text_opens_results_and_enter_continues_by_default(
     tmp_path: Path, fake_clock: Any
 ) -> None:
     clock = fake_clock()
@@ -521,20 +521,37 @@ async def test_completing_text_opens_results_and_enter_loads_new_text(
         assert static_text(app, "#result-gross") == "18.0"
         assert static_text(app, "#result-accuracy") == "100.0%"
         assert static_text(app, "#result-time") == "0:10.0"
+        assert static_text(app, "#result-hint") == (
+            "Enter — продолжить · F5 — новый текст\nF2 — статистика · Esc — закрыть"
+        )
+        continue_button = app.screen.query_one("#result-retry", Button)
+        new_button = app.screen.query_one("#result-new", Button)
+        assert str(continue_button.label) == "Продолжить"
+        assert continue_button.variant == "primary"
+        assert str(new_button.label) == "Новый текст"
+        assert new_button.variant == "default"
 
         await pilot.press("enter")
-        await settle(app, pilot)
+        await pilot.pause()
 
+        assert not isinstance(app.screen, ResultScreen)
+        assert wiki.calls == 1
+        assert app.document == SHORT_DOC
+        assert app.session is not None
+        assert app.session.target == "abc"
+        assert app.session.typed == ""
+        assert app.phase is Phase.READY
+        assert isinstance(app.focused, TypingWorkspace)
+        assert "«Короткая статья»" in header_text(app)
+        assert not config_path(tmp_path).exists()
+
+        await pilot.press("f5")
+        await settle(app, pilot)
         assert wiki.calls == 2
         assert app.document == NEXT_DOC
         assert app.session is not None
         assert app.session.target == "xyz"
-        assert app.session.typed == ""
-        assert app.phase is Phase.READY
-        assert isinstance(app.focused, TypingWorkspace)
         assert "«Следующая статья»" in header_text(app)
-        assert not config_path(tmp_path).exists()
-        assert not isinstance(app.screen, ResultScreen)
 
 
 async def test_results_ctrl_r_and_escape_retry_same_text_without_reloading(
@@ -587,10 +604,11 @@ async def test_continue_resumes_same_text_from_last_typed_position(
         await pilot.press("escape")
         await pilot.pause()
         assert isinstance(app.screen, ResultScreen)
-        assert "Ctrl+R — продолжить" in static_text(app, "#result-hint")
+        assert "Enter — продолжить" in static_text(app, "#result-hint")
+        assert "F5 — новый текст" in static_text(app, "#result-hint")
         assert str(app.screen.query_one("#result-retry", Button).label) == "Продолжить"
 
-        await pilot.press("ctrl+r")
+        await pilot.press("enter")
         await pilot.pause()
         assert not isinstance(app.screen, ResultScreen)
         assert wiki.calls == 1
@@ -711,7 +729,7 @@ async def test_new_text_and_f5_reload_reset_continue_progress(
         await pilot.press("escape")
         await pilot.pause()
         assert isinstance(app.screen, ResultScreen)
-        await pilot.press("enter")
+        await pilot.press("f5")
         await settle(app, pilot)
         assert wiki.calls == 2
         assert app.document == ALT_DOC
@@ -749,7 +767,7 @@ async def test_continue_position_is_kept_when_new_text_load_fails(
         await pilot.press("escape")
         await pilot.pause()
         assert isinstance(app.screen, ResultScreen)
-        await pilot.press("enter")
+        await pilot.press("f5")
         await settle(app, pilot)
         assert wiki.calls == 2
         assert app.document == DOC
@@ -1591,7 +1609,7 @@ async def test_f5_and_new_text_reload_current_local_file(tmp_path: Path, fake_cl
         await pilot.press("a", "b", "c")
         await pilot.pause()
         assert isinstance(app.screen, ResultScreen)
-        await pilot.press("enter")
+        await pilot.press("f5")
         await settle(app, pilot)
         assert files.calls == [str(sample), str(sample)]
         assert app.phase is Phase.READY
@@ -1857,7 +1875,7 @@ async def test_completed_test_is_saved_and_stats_are_visible_in_results_and_work
         await pilot.pause()
         assert isinstance(app.screen, ResultScreen)
 
-        await pilot.press("enter")
+        await pilot.press("f5")
         await settle(app, pilot)
         assert wiki.calls == 2
         assert app.document == NEXT_DOC
@@ -2201,7 +2219,11 @@ async def test_english_results_and_statistics_screens(tmp_path: Path, fake_clock
         assert "Correct: 3 of 3" in detail
         assert "Keystrokes: 3" in detail
         assert "Progress: 100%" in detail
-        assert "Enter — new text · Ctrl+R — continue" in static_text(app, "#result-hint")
+        assert static_text(app, "#result-hint") == (
+            "Enter — continue · F5 — new text\nF2 — statistics · Esc — close"
+        )
+        assert app.screen.query_one("#result-retry", Button).variant == "primary"
+        assert app.screen.query_one("#result-new", Button).variant == "default"
         result_buttons = {
             button_id: str(app.screen.query_one(button_id, Button).label)
             for button_id in (

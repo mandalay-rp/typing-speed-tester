@@ -76,9 +76,7 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         ),
         "result.button.new": "Новый текст",
         "result.button.continue": "Продолжить",
-        "result.hint": (
-            "Enter — новый текст · Ctrl+R — продолжить\nF2 — статистика · Esc — закрыть"
-        ),
+        "result.hint": ("Enter — продолжить · F5 — новый текст\nF2 — статистика · Esc — закрыть"),
         "stats.title": "Статистика и прогресс",
         "stats.empty": "Пока нет завершённых тестов.",
         "stats.empty_hint": (
@@ -228,7 +226,7 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         ),
         "result.button.new": "New text",
         "result.button.continue": "Continue",
-        "result.hint": ("Enter — new text · Ctrl+R — continue\nF2 — statistics · Esc — close"),
+        "result.hint": ("Enter — continue · F5 — new text\nF2 — statistics · Esc — close"),
         "stats.title": "Statistics and progress",
         "stats.empty": "No completed tests yet.",
         "stats.empty_hint": (

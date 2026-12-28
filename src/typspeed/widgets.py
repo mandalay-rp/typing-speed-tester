@@ -384,8 +384,9 @@ class MouseButton(Button):
     """Clickable button that stays out of the Tab order.
 
     Keyboard users have dedicated shortcuts for these actions (for example
-    ``←``/``→`` for duration and ``Enter``/``Ctrl+R``/``Esc`` in the results
-    window), so buttons are mouse-only and never steal focus from typing.
+    ``←``/``→`` for duration and ``Enter``/``Ctrl+R``/``F5``/``Esc`` in the
+    results window), so buttons are mouse-only and never steal focus from
+    typing.
     """
 
     can_focus = False
@@ -719,8 +720,9 @@ class ResultScreen(ModalScreen[str]):
     """Modal window with final test metrics and next-step actions."""
 
     BINDINGS = [
-        Binding("enter", "new_text", "New text"),
-        Binding("ctrl+r", "retry", "Continue"),
+        Binding("enter", "retry", "Continue"),
+        Binding("ctrl+r", "retry", "Continue", show=False),
+        Binding("f5", "new_text", "New text"),
         Binding("f2", "show_stats", "Statistics"),
         Binding("escape", "close", "Close"),
     ]
@@ -805,14 +807,14 @@ class ResultScreen(ModalScreen[str]):
             yield Static(detail, id="result-detail")
             with Horizontal(id="result-buttons"):
                 yield MouseButton(
-                    translate(language, "result.button.new"),
-                    id="result-new",
+                    translate(language, "result.button.continue"),
+                    id="result-retry",
                     variant="primary",
                     compact=True,
                 )
                 yield MouseButton(
-                    translate(language, "result.button.continue"),
-                    id="result-retry",
+                    translate(language, "result.button.new"),
+                    id="result-new",
                     compact=True,
                 )
                 yield MouseButton(

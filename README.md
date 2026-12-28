@@ -48,9 +48,9 @@ same application in English and Russian.
   accuracy, elapsed time, character counts, and progress in the results window.
 - **Standard typing-test behaviour** — the timer starts on the first printable character, `Backspace`
   fixes mistakes, typos are allowed and highlighted, pasting is ignored, and `Esc` ends the test early.
-- **Continue from where you stopped** — continuing the same text from the results window starts the next
-  run at the last typed position in the document instead of the beginning, and wraps to the start after the
-  end of the text.
+- **Continue from where you stopped** — the results window defaults to `Продолжить` (`Continue`), which
+  starts the next run at the last typed position in the document instead of the beginning and wraps to the
+  start after the end of the text.
 - **Statistics and progress** — a locally stored history of completed tests (`F2`) with summary metrics, a
   Net CPM progress chart, change versus previous and first tests, and recent results. Nothing is uploaded.
 - **Localized interface** — all visible UI text, dialogs, error messages, time units, and CLI help/errors
@@ -238,18 +238,21 @@ While a test is running, the time and source controls are hidden, pasting from t
 
 | Control | Action |
 | --- | --- |
-| `Enter` | Close the results and load the next text from the current source. |
-| `Ctrl+R` | Close the results and continue the same text from the last typed position. |
+| `Enter` | Close the results and continue the same text from the last typed position (default action). |
+| `Ctrl+R` | Same as `Enter`: continue the same text from the last typed position. |
+| `F5` | Close the results and load the next text from the current source. |
 | `F2` | Open the `Статистика и прогресс` (`Statistics and progress`) window; closing it returns to the results window. |
 | `Esc` | Close the results and continue the same text from the last typed position, ready to type. |
-| `Новый текст` (`New text`) / `Продолжить` (`Continue`) / `Статистика` (`Statistics`) / `Закрыть` (`Close`) buttons | Mouse equivalents of `Enter` / `Ctrl+R` / `F2` / `Esc`. |
+| `Продолжить` (`Continue`, primary button) / `Новый текст` (`New text`) / `Статистика` (`Statistics`) / `Закрыть` (`Close`) buttons | Mouse equivalents of `Enter` / `F5` / `F2` / `Esc`; `Ctrl+R` also continues. |
 
 The last typed position is the length of the final input buffer after any `Backspace` edits. Mistakes still
 count as typed characters because the cursor passed them. Each continuation starts a new target passage at
 that position in the normalized source text using the current duration's reserve. When the end of the loaded
-text is reached, continuation wraps back to its beginning. Changing the duration keeps the current
-continuation position; reloading or switching the source (`F5`, `Новый текст` (`New text`), `Загрузить`
-(`Load`), `Открыть` (`Open`), or `Википедия` (`Wikipedia`)) starts the newly loaded text from the beginning.
+text is reached, continuation wraps back to its beginning. `Продолжить` (`Continue`) is the default primary
+action in the results window, while `Новый текст` (`New text`) reloads the current source. Changing the
+duration keeps the current continuation position; reloading or switching the source (`F5`, `Новый текст`
+(`New text`), `Загрузить` (`Load`), `Открыть` (`Open`), or `Википедия` (`Wikipedia`)) starts the newly
+loaded text from the beginning.
 
 ### Statistics and progress
 
@@ -380,12 +383,12 @@ position reaches the end of the pool, the next target starts again from the begi
 
 ### Reloading and switching sources
 
-- `F5` (ready state) and `Enter` / `Новый текст` (`New text`) in the results window reload the **current**
-  source: a new random Wikipedia article, the current URL again, or the current local file read again. URL and
-  file field contents that were not submitted are not used, and the continuation position resets to the
-  beginning of the loaded text.
-- `Ctrl+R` / `Продолжить` (`Continue`) / `Esc` in the results window continue the currently loaded text from
-  the last typed position without reloading the source.
+- `F5` (ready state and results window) and `Новый текст` (`New text`) in the results window reload the
+  **current** source: a new random Wikipedia article, the current URL again, or the current local file read
+  again. URL and file field contents that were not submitted are not used, and the continuation position
+  resets to the beginning of the loaded text.
+- `Enter` / `Ctrl+R` / `Продолжить` (`Continue`) / `Esc` in the results window continue the currently loaded
+  text from the last typed position without reloading the source.
 - `Википедия` (`Wikipedia`) always loads a random Wikipedia article in the current language and switches the
   saved source mode to `wikipedia`.
 - `Загрузить` (`Load`) / `Enter` in the URL field loads the typed URL and switches the saved source mode to
