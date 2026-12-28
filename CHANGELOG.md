@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
 ### Added
 
 - In-app statistics and progress: completed tests are saved locally to `stats.toml` next to `config.toml` (up to 500 attempts), and the new `Статистика и прогресс` window shows the number of tests, total practice time, average and best Net CPM, average accuracy, Net CPM change versus the previous and first tests, a recent Net CPM bar chart, and a recent-results table.
