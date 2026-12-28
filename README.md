@@ -21,6 +21,8 @@ for everyone else — and can be overridden with the `ui_language` configuration
 [README.ru.md](https://github.com/mandalay-rp/typing-speed-tester/blob/main/README.ru.md) document the
 same application in English and Russian.
 
+![Animated preview of Typspeed: typing in the English interface and the results window](https://raw.githubusercontent.com/mandalay-rp/typing-speed-tester/main/docs/demo.gif)
+
 ## Highlights
 
 - **Focused typing workspace** — the target text is shown in one bordered pane. Correct characters turn

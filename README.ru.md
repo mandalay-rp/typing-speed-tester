@@ -22,6 +22,8 @@ Typspeed — короткое название приложения **Typing Spe
 [README.md](https://github.com/mandalay-rp/typing-speed-tester/blob/main/README.md) описывают одно и то же
 приложение на русском и английском языках.
 
+![Анимированное превью Typspeed: набор текста в английском интерфейсе и окно результатов](https://raw.githubusercontent.com/mandalay-rp/typing-speed-tester/main/docs/demo.gif)
+
 ## Возможности
 
 - **Рабочая область с текстом для набора** — исходный текст показывается в одном окне. Правильные символы
