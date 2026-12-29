@@ -153,6 +153,44 @@ def test_normalize_text_simplifies_compatibility_latin_letters() -> None:
     assert normalize_text("Ａ 𝐁 K Å") == "A B K A"
 
 
+def test_normalize_text_keeps_modern_russian_cyrillic() -> None:
+    raw = "Съешь же ещё этих мягких французских булок, да выпей чаю."
+    result = normalize_text(raw)
+    assert result == "Съешь же еще этих мягких французских булок, да выпей чаю."
+    assert normalize_text(result) == result
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("ƛəŋ", "leng"),
+        ("Ѣѣ Ѳѳ їєґ", "Ee Ff iieg"),
+        ("Привет ƛ и Ѣ", "Привет l и E"),
+    ],
+)
+def test_normalize_text_transliterates_extended_latin_and_cyrillic(raw: str, expected: str) -> None:
+    result = normalize_text(raw)
+    assert result == expected
+    assert normalize_text(result) == result
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("😀", ""),
+        ("Привет 😀 мир 👋", "Привет мир"),
+        ("👨‍👩‍👧‍👦 и ❤️", "и"),
+        ("№ 5, 20°C, €10, ©", "No 5, 20degC, EUR10, (C)"),
+        ("٣ ３ ①", "3 3 1"),
+        ("、。「」", ",.[]"),
+    ],
+)
+def test_normalize_text_replaces_or_removes_non_typeable_symbols(raw: str, expected: str) -> None:
+    result = normalize_text(raw)
+    assert result == expected
+    assert normalize_text(result) == result
+
+
 def test_validate_language_and_wikipedia_api_url() -> None:
     assert DEFAULT_LANGUAGE == "en"
     assert validate_language(" EN ") == "en"

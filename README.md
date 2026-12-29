@@ -46,8 +46,8 @@ same application in English and Russian.
   supported.
 - **Typeable text** — hard-to-type characters are replaced with simple keyboard equivalents before typing:
   `ё` → `е`, curly and angle quotes → straight `"` / `'`, long dashes → `-`, `…` → `...`, Latin accents
-  and ligatures are simplified, and letters from other alphabets are transliterated to Latin or deleted
-  when no transliteration exists.
+  and ligatures are simplified, extended Latin and Cyrillic letters and other alphabets are transliterated
+  to ASCII or deleted when no transliteration exists, and emoji are removed.
 - **Typing metrics** — live Net CPM, accuracy, and target progress in the header; final Net CPM, Gross CPM,
   accuracy, elapsed time, character counts, and progress in the results window.
 - **Standard typing-test behaviour** — the timer starts on the first printable character, `Backspace`
@@ -362,9 +362,12 @@ simple keyboard equivalents before the text is shown:
 - Latin diacritics are stripped (`café` → `cafe`, `naïve` → `naive`), compatibility forms such as fullwidth
   or mathematical letters become plain ASCII (`Ａ` → `A`, `𝐁` → `B`), and Latin letters without ASCII
   decomposition are simplified (`æ` → `ae`, `ß` → `ss`, `ø` → `o`).
-- Letters outside the Latin and Cyrillic alphabets are transliterated to Latin using AnyAscii romanization
-  (for example `Ελληνικά` → `Ellinika`, `こんにちは` → `konnichiha`, `你好` → `NiHao`) and deleted when no
-  transliteration is available. Cyrillic and plain Latin letters are kept as-is.
+- Plain Latin and modern Russian Cyrillic letters are kept as-is. Other letters are transliterated to ASCII
+  using AnyAscii romanization (for example `ƛ` → `l`, `Ѣ` → `E`, `Ελληνικά` → `Ellinika`, `こんにちは` →
+  `konnichiha`, `你好` → `NiHao`) and deleted when no transliteration is available.
+- Remaining non-ASCII symbols are replaced with typeable ASCII when AnyAscii provides a safe equivalent
+  (`№` → `No`, `°` → `deg`, `€` → `EUR`, `©` → `(C)`, non-ASCII digits → `0`–`9`), and emoji or other
+  unsupported symbols are removed.
 
 For a test of `duration_seconds`, Typspeed reserves text for a very fast typist at **900 CPM** (15 characters
 per second):
@@ -629,7 +632,7 @@ Copyright (c) 2026 Alex Jurow.
 - [Textual](https://textual.textualize.io/) and [Rich](https://github.com/Textualize/rich) — terminal UI.
 - [HTTPX](https://www.python-httpx.org/) and [Beautiful Soup](https://www.crummy.com/software/BeautifulSoup/) —
   HTTP client and HTML extraction.
-- [AnyAscii](https://anyascii.com/) — Unicode-to-Latin transliteration for letters outside Latin and Cyrillic.
+- [AnyAscii](https://anyascii.com/) — Unicode-to-ASCII transliteration for unsupported letters and symbols.
 - [platformdirs](https://github.com/platformdirs/platformdirs), [tomli](https://github.com/hukkin/tomli), and
   [tomli-w](https://github.com/hukkin/tomli-w) — configuration storage.
 - [uv](https://docs.astral.sh/uv/), [Ruff](https://docs.astral.sh/ruff/), and [pytest](https://pytest.org/) —

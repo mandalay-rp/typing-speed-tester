@@ -342,6 +342,23 @@ def _ascii_letter_decomposition(char: str) -> str | None:
     return None
 
 
+def _is_basic_cyrillic(char: str) -> bool:
+    """Return whether a character belongs to the modern Russian Cyrillic alphabet."""
+    code = ord(char)
+    return 0x0410 <= code <= 0x044F or code in {0x0401, 0x0451}
+
+
+def _transliterate_character(char: str) -> str:
+    """Romanize one character with AnyAscii, dropping emoji and placeholders."""
+    transliterated = anyascii(char).strip().replace("?", "")
+    if not transliterated or ":" in transliterated:
+        # AnyAscii encodes emoji/pictographs as ``:shortcode:`` tokens.
+        return ""
+    if not transliterated.isascii() or not transliterated.isprintable():
+        return ""
+    return transliterated
+
+
 @lru_cache(maxsize=4096)
 def _simplify_character(char: str) -> str:
     replacement = _CHAR_REPLACEMENTS.get(char)
@@ -353,19 +370,16 @@ def _simplify_character(char: str) -> str:
     if category.startswith("M"):
         return ""
     if category.startswith("L"):
-        name = unicodedata.name(char, "")
-        if name.startswith("CYRILLIC "):
+        if _is_basic_cyrillic(char):
             return char
         decomposed = _ascii_letter_decomposition(char)
         if decomposed is not None:
             return decomposed
-        if name.startswith("LATIN"):
-            return char
-        # Every letter outside Latin and Cyrillic is transliterated to Latin;
-        # AnyAscii returns an empty string when no transliteration exists.
-        transliterated = anyascii(char).strip().replace("?", "")
-        return transliterated
-    return char
+        return _transliterate_character(char)
+    # Other non-ASCII characters (symbols, emoji, non-ASCII digits, exotic
+    # punctuation) are romanized when AnyAscii can produce a typeable ASCII
+    # equivalent, and removed otherwise.
+    return _transliterate_character(char)
 
 
 def normalize_text(raw: str) -> str:
@@ -375,8 +389,9 @@ def normalize_text(raw: str) -> str:
     invisible characters are removed, and hard-to-type characters are replaced
     with simple keyboard equivalents (``ё`` -> ``е``, curly quotes -> straight
     quotes, long dashes -> ``-``, ellipsis -> ``...``, Latin accents removed).
-    Letters outside the Latin and Cyrillic alphabets are transliterated to
-    Latin or deleted when no transliteration is available.
+    Only plain Latin and modern Russian Cyrillic letters are kept directly;
+    other letters and typeable symbols are transliterated to ASCII and emoji
+    or untransliterable characters are deleted.
     """
     if not raw:
         return ""
