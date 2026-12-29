@@ -38,12 +38,14 @@ from .stats import (
     utc_timestamp,
 )
 from .texts import (
+    MAX_TARGET_CHARS,
     SourceError,
     TextDocument,
     fetch_file_text,
     fetch_url_text,
     fetch_wikipedia_text,
     normalize_text,
+    required_chars,
     select_target,
     select_target_from_normalized,
     validate_file_path,
@@ -87,6 +89,7 @@ TIMER_INTERVAL_SECONDS = 0.1
 
 _BINDING_KEYS = {
     "finish_early": "app.binding.finish_early",
+    "cancel_load": "app.binding.cancel_load",
     "leave_url_input": "app.binding.leave_input",
     "restart_test": "app.binding.restart_test",
     "show_stats": "common.statistics",
@@ -117,6 +120,7 @@ class TypspeedApp(App[None]):
 
     BINDINGS = [
         Binding("escape", "finish_early", "Finish test", key_display="Esc"),
+        Binding("escape", "cancel_load", "Cancel loading", key_display="Esc"),
         Binding("escape", "leave_url_input", "Back to typing", key_display="Esc"),
         Binding("ctrl+r", "restart_test", "Restart", key_display="Ctrl+R"),
         Binding("f2", "show_stats", "Statistics", key_display="F2"),
@@ -165,9 +169,21 @@ class TypspeedApp(App[None]):
         else:
 
             async def _default_wikipedia_loader() -> TextDocument:
+                needed_chars = min(
+                    MAX_TARGET_CHARS,
+                    required_chars(
+                        self.config.duration_seconds,
+                        ui_language=self._ui_language,
+                    )
+                    + required_chars(
+                        DEFAULT_DURATION_SECONDS,
+                        ui_language=self._ui_language,
+                    ),
+                )
                 return await asyncio.to_thread(
                     fetch_wikipedia_text,
                     language=self.config.language,
+                    needed_chars=needed_chars,
                     ui_language=self._ui_language,
                 )
 
@@ -208,6 +224,7 @@ class TypspeedApp(App[None]):
         self._target_text = ""
         self._is_loading = False
         self._load_error: str | None = None
+        self._load_generation = 0
         self._last_attempt_mode = initial.source_mode
         self._last_attempt_url: str | None = (
             initial.custom_url if initial.source_mode == "url" else None
@@ -633,15 +650,23 @@ class TypspeedApp(App[None]):
             return
         self._is_loading = True
         self._load_error = None
+        self._load_generation += 1
+        generation = self._load_generation
         self._last_attempt_mode = mode
         self._last_attempt_url = source if mode == "url" else None
         self._last_attempt_file = source if mode == "file" else None
         self._last_persist_source = persist_source
         self._refresh_all()
-        self._load_document(mode, source, persist_source)
+        self._load_document(mode, source, persist_source, generation)
 
     @work(exclusive=True, group="load_text")
-    async def _load_document(self, mode: str, source: str | None, persist_source: bool) -> None:
+    async def _load_document(
+        self,
+        mode: str,
+        source: str | None,
+        persist_source: bool,
+        generation: int,
+    ) -> None:
         try:
             if mode == "wikipedia":
                 document = await self._wikipedia_loader()
@@ -665,11 +690,14 @@ class TypspeedApp(App[None]):
         except asyncio.CancelledError:
             raise
         except SourceError as exc:
-            self._handle_load_failure(str(exc))
+            if generation == self._load_generation:
+                self._handle_load_failure(str(exc))
         except Exception as exc:  # noqa: BLE001 - unexpected loader failures must stay in the UI
-            self._handle_load_failure(self._text("error.generic", error=exc))
+            if generation == self._load_generation:
+                self._handle_load_failure(self._text("error.generic", error=exc))
         else:
-            self._handle_load_success(document, mode, source, persist_source)
+            if generation == self._load_generation:
+                self._handle_load_success(document, mode, source, persist_source)
 
     def _handle_load_success(
         self,
@@ -976,6 +1004,8 @@ class TypspeedApp(App[None]):
         loading = self._is_loading
         if action == "finish_early":
             return phase is Phase.RUNNING
+        if action == "cancel_load":
+            return loading
         if action == "leave_url_input":
             return (
                 phase is Phase.READY
@@ -1003,6 +1033,24 @@ class TypspeedApp(App[None]):
 
     def action_quit(self) -> None:
         self.exit()
+
+    def action_cancel_load(self) -> None:
+        if not self._is_loading:
+            return
+        self._load_generation += 1
+        self.workers.cancel_group(self, "load_text")
+        self._is_loading = False
+        self._load_error = self._text("error.load_cancelled") if self._session is None else None
+        self._refresh_all()
+        if self.phase is Phase.ERROR:
+            if self._last_attempt_mode == "url":
+                self._url_input.focus()
+            elif self._last_attempt_mode == "file":
+                self._file_input.focus()
+            else:
+                self._retry_button.focus()
+        else:
+            self._focus_workspace()
 
     def action_finish_early(self) -> None:
         session = self._session

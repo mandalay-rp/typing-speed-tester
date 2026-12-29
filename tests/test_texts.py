@@ -737,14 +737,80 @@ def test_fetch_wikipedia_text_accumulates_pages_and_uses_expected_params() -> No
     assert params["action"] == "query"
     assert params["generator"] == "random"
     assert params["grnnamespace"] == "0"
-    assert params["grnlimit"] == "1"
+    assert params["grnlimit"] == "5"
     assert params["prop"] == "extracts|info"
     assert params["inprop"] == "url"
     assert params["explaintext"] == "1"
+    assert params["exlimit"] == "max"
     assert params["format"] == "json"
     assert params["formatversion"] == "2"
     assert "exchars" not in params
-    assert params.get("exlimit") is None
+
+
+def test_fetch_wikipedia_text_reads_multiple_pages_from_one_response() -> None:
+    payload = {
+        "query": {
+            "pages": [
+                {
+                    "pageid": 1,
+                    "title": "Первая",
+                    "extract": "А" * 20,
+                    "fullurl": "https://ru.wikipedia.org/wiki/1",
+                },
+                {
+                    "pageid": 2,
+                    "title": "Вторая",
+                    "extract": "Б" * 30,
+                    "fullurl": "https://ru.wikipedia.org/wiki/2",
+                },
+            ]
+        }
+    }
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(200, json=payload)
+
+    with make_client(handler) as client:
+        document = fetch_wikipedia_text(
+            client=client,
+            needed_chars=45,
+            max_attempts=4,
+        )
+
+    assert calls == 1
+    assert document.title == "Первая"
+    assert document.source_url == "https://ru.wikipedia.org/wiki/1"
+    assert document.text == "А" * 20 + " " + "Б" * 24
+
+
+def test_fetch_wikipedia_text_enforces_total_timeout() -> None:
+    now = [0.0]
+    calls = 0
+
+    def clock() -> float:
+        return now[0]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        now[0] += 6.0
+        return wiki_response(f"Страница {calls}", "текст")
+
+    with (
+        make_client(handler) as client,
+        pytest.raises(SourceError, match=r"за 10 с"),
+    ):
+        fetch_wikipedia_text(
+            client=client,
+            needed_chars=100,
+            max_attempts=10,
+            total_timeout=10.0,
+            monotonic=clock,
+        )
+    assert calls == 2
 
 
 def test_fetch_wikipedia_text_selects_wikipedia_language() -> None:
@@ -892,6 +958,8 @@ def test_fetch_wikipedia_text_rejects_invalid_needed_chars() -> None:
             fetch_wikipedia_text(client=client, needed_chars=0)
         with pytest.raises(ValueError):
             fetch_wikipedia_text(client=client, needed_chars=10, max_attempts=0)
+        with pytest.raises(ValueError):
+            fetch_wikipedia_text(client=client, needed_chars=10, total_timeout=0)
 
 
 def test_source_fetch_errors_are_localized_in_english(tmp_path: Path) -> None:

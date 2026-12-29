@@ -6,7 +6,9 @@ import math
 import os
 import re
 import stat
+import time
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -24,14 +26,16 @@ USER_AGENT = f"Typspeed/{__version__} (+https://github.com/mandalay-rp/typing-sp
 DEFAULT_LANGUAGE = "en"
 WIKIPEDIA_API_URL_TEMPLATE = "https://{language}.wikipedia.org/w/api.php"
 WIKIPEDIA_API_URL = WIKIPEDIA_API_URL_TEMPLATE.format(language=DEFAULT_LANGUAGE)
+WIKIPEDIA_PAGE_LIMIT = 5
 WIKIPEDIA_API_PARAMS: dict[str, str] = {
     "action": "query",
     "generator": "random",
     "grnnamespace": "0",
-    "grnlimit": "1",
+    "grnlimit": str(WIKIPEDIA_PAGE_LIMIT),
     "prop": "extracts|info",
     "inprop": "url",
     "explaintext": "1",
+    "exlimit": "max",
     "format": "json",
     "formatversion": "2",
 }
@@ -45,6 +49,7 @@ MAX_URL_BYTES = 2_000_000
 MAX_FILE_BYTES = 2_000_000
 REQUEST_TIMEOUT_SECONDS = 10.0
 WIKIPEDIA_MAX_ATTEMPTS = 10
+WIKIPEDIA_TOTAL_TIMEOUT_SECONDS = 30.0
 
 _HTML_MEDIA_TYPES = frozenset({"text/html", "application/xhtml+xml"})
 _META_CHARSET_RE = re.compile(
@@ -708,6 +713,8 @@ def fetch_wikipedia_text(
     needed_chars: int = MAX_TARGET_CHARS,
     max_attempts: int = WIKIPEDIA_MAX_ATTEMPTS,
     timeout: float = REQUEST_TIMEOUT_SECONDS,
+    total_timeout: float = WIKIPEDIA_TOTAL_TIMEOUT_SECONDS,
+    monotonic: Callable[[], float] = time.monotonic,
     ui_language: object = "auto",
 ) -> TextDocument:
     """Fetch random Wikipedia articles until enough plain text is collected.
@@ -719,6 +726,8 @@ def fetch_wikipedia_text(
         raise ValueError("needed_chars must be positive")
     if max_attempts < 1:
         raise ValueError("max_attempts must be positive")
+    if total_timeout <= 0:
+        raise ValueError("total_timeout must be positive")
     endpoint = (
         api_url if api_url is not None else wikipedia_api_url(language, ui_language=ui_language)
     )
@@ -730,16 +739,30 @@ def fetch_wikipedia_text(
     total = 0
     first_title = ""
     first_url: str | None = None
+    deadline = monotonic() + total_timeout
     try:
         for _ in range(max_attempts):
+            remaining = deadline - monotonic()
+            if remaining <= 0:
+                raise SourceError(
+                    translate(
+                        ui_language,
+                        "texts.wikipedia.timeout",
+                        timeout=total_timeout,
+                    )
+                )
+            request_timeout = min(timeout, remaining)
             try:
                 response = active_client.get(
-                    endpoint, params=WIKIPEDIA_API_PARAMS, headers=headers, timeout=timeout
+                    endpoint,
+                    params=WIKIPEDIA_API_PARAMS,
+                    headers=headers,
+                    timeout=request_timeout,
                 )
             except httpx.HTTPError as exc:
                 raise _friendly_http_error(
                     exc,
-                    timeout,
+                    request_timeout,
                     ui_language=ui_language,
                 ) from exc
             if response.status_code >= 400:
@@ -771,7 +794,8 @@ def fetch_wikipedia_text(
                     first_title = title
                     raw_url = page.get("fullurl")
                     first_url = str(raw_url) if raw_url else None
-                break
+                if total >= needed_chars:
+                    break
             if total >= needed_chars:
                 break
     finally:

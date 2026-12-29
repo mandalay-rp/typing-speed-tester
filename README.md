@@ -162,9 +162,10 @@ CLI help and validation errors follow the active interface language; the Russian
 configuration for the current run only. They are not written to the configuration file automatically; see
 [Configuration](#configuration) for details. `--url` and `--file` are mutually exclusive.
 
-When Typspeed starts, it shows a loading indicator while the text is fetched. Once the text is ready, start
-typing: the countdown begins with the first printable character. At the end of the test a results window
-appears with final metrics and actions for the next test.
+When Typspeed starts, it shows a loading indicator while the text is fetched. `Esc` cancels the active load;
+if an earlier text was already loaded, it stays available. Once the text is ready, start typing: the
+countdown begins with the first printable character. At the end of the test a results window appears with
+final metrics and actions for the next test.
 
 ### Interface language and labels
 
@@ -219,7 +220,7 @@ this README shows Russian UI labels in backticks, the English label is given in 
 | --- | --- |
 | Printable characters | Edit the URL or local file path. On focus, the existing text is selected so typing replaces it. |
 | `Enter` | Validate the URL or local file and load it (same as `Загрузить` (`Load`) for the URL field and `Открыть` (`Open`) for the file field). |
-| `Esc` | Return focus to the typing workspace when a text is ready and nothing is loading. |
+| `Esc` | Cancel the active load, or return focus to the typing workspace when a text is ready and nothing is loading. |
 | `←` / `→` | Move the text cursor inside the active field; they do not change the duration. |
 
 Clicking the `−30 s` / `+30 s` buttons still changes the duration while the URL or file field is focused and
@@ -292,9 +293,10 @@ The default source loads a random article from Wikipedia in the selected languag
 (`https://<lang>.wikipedia.org/w/api.php`, namespace 0). English (`en`) is used by default; choose another
 edition with `--lang ru`, `typspeed --lang de`, or the `language` configuration key. Typspeed requests full
 plain-text extracts, removes section headings such as `== History ==` or `== История ==`, strips stress marks
-that cannot be typed on a normal keyboard, and normalizes whitespace and hard-to-type characters. If an
-article is short, additional random articles are fetched until enough text is collected (up to 9,000
-characters, enough for a 10-minute test at up to 900 CPM).
+that cannot be typed on a normal keyboard, and normalizes whitespace and hard-to-type characters. Each API
+request asks for up to five random articles, and all returned pages are used if needed. Typspeed collects
+enough text for the selected duration plus a 1-minute continuation reserve (capped at 9,000 characters),
+with a 30-second total loading deadline that can also be cancelled with `Esc`.
 
 The title of the first loaded article is shown in the header together with the edition code, for example
 `Wikipedia EN · "Cat"` in the English UI or `Wikipedia EN · «Cat»` in the Russian UI; with `--lang ru`, the

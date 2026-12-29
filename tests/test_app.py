@@ -242,14 +242,15 @@ async def test_startup_loads_wikipedia_and_shows_ready_workspace(
 async def test_default_wikipedia_loader_uses_configured_language(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
-    calls: list[str] = []
+    calls: list[tuple[str, int]] = []
 
     def fake_fetch_wikipedia_text(
         *,
         language: str = "en",
+        needed_chars: int = 0,
         ui_language: object = "auto",
     ) -> TextDocument:
-        calls.append(language)
+        calls.append((language, needed_chars))
         return DOC
 
     monkeypatch.setattr("typspeed.app.fetch_wikipedia_text", fake_fetch_wikipedia_text)
@@ -260,7 +261,7 @@ async def test_default_wikipedia_loader_uses_configured_language(
     )
     async with app.run_test(size=(120, 32)) as pilot:
         await settle(app, pilot)
-        assert calls == ["ru"]
+        assert calls == [("ru", 1800)]
         assert "Wikipedia RU · «Тестовая статья»" in header_text(app)
 
 
@@ -314,6 +315,74 @@ async def test_loading_state_blocks_typing_until_text_arrives(
         assert app.session is not None
         assert app.session.typed == ""
         assert app._workspace.display is True
+
+
+async def test_escape_cancels_initial_loading(tmp_path: Path, fake_clock: Any) -> None:
+    started = asyncio.Event()
+
+    async def slow_loader() -> TextDocument:
+        started.set()
+        await asyncio.Event().wait()
+        return DOC
+
+    app = build_app(tmp_path, slow_loader, clock=fake_clock())
+    async with app.run_test(size=(120, 32)) as pilot:
+        await asyncio.wait_for(started.wait(), timeout=1)
+        await pilot.pause()
+        assert app.phase is Phase.LOADING
+        assert "cancel_load" in active_actions(app)
+
+        await pilot.press("escape")
+        await pilot.pause()
+
+        assert app.phase is Phase.ERROR
+        assert app._is_loading is False
+        assert app._error_panel.display is True
+        assert static_text(app, "#error_message") == "Загрузка отменена."
+        assert app.focused is app._retry_button
+        assert "cancel_load" not in active_actions(app)
+
+
+async def test_escape_cancels_reload_and_keeps_existing_text(
+    tmp_path: Path, fake_clock: Any
+) -> None:
+    clock = fake_clock()
+    reload_started = asyncio.Event()
+    calls = 0
+
+    async def loader() -> TextDocument:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return DOC
+        reload_started.set()
+        await asyncio.Event().wait()
+        return NEXT_DOC
+
+    app = build_app(tmp_path, loader, clock=clock)
+    async with app.run_test(size=(120, 32)) as pilot:
+        await settle(app, pilot)
+        assert app.session is not None
+        original_target = app.session.target
+
+        await pilot.press("f5")
+        await asyncio.wait_for(reload_started.wait(), timeout=1)
+        await pilot.pause()
+        assert app._is_loading is True
+        assert app._notice.display is True
+
+        await pilot.press("escape")
+        await pilot.pause()
+
+        assert app._is_loading is False
+        assert app.phase is Phase.READY
+        assert app.session is not None
+        assert app.session.target == original_target
+        assert app._notice.display is False
+        assert isinstance(app.focused, TypingWorkspace)
+
+        await pilot.press("a")
+        assert app.session.typed == "a"
 
 
 async def test_narrow_layout_toggles_on_resize(tmp_path: Path, fake_clock: Any) -> None:
