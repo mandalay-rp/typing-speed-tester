@@ -170,6 +170,26 @@ def test_backspace_edits_text_but_not_keystroke_counters() -> None:
     assert final.gross_cpm == pytest.approx(21.0)
 
 
+def test_correct_final_tracks_typing_and_backspace_incrementally() -> None:
+    session = TypingSession("abcde", 60, clock=StepClock(0.0))
+    for char in ("a", "x", "b"):
+        assert session.type_char(char) is True
+    assert session.metrics().correct_final == 1
+
+    assert session.backspace() is True
+    assert session.metrics().correct_final == 1
+    assert session.backspace() is True
+    assert session.metrics().correct_final == 1
+    assert session.type_char("b") is True
+    assert session.type_char("c") is True
+    assert session.metrics().correct_final == 3
+    assert session.backspace() is True
+    snapshot = session.metrics()
+    assert snapshot.correct_final == 2
+    assert snapshot.incorrect_final == 0
+    assert snapshot.typed_final == 2
+
+
 def test_backspace_to_empty_keeps_running_and_counts_keystrokes() -> None:
     clock = StepClock(0.0)
     session = TypingSession("abc", 60, clock=clock)

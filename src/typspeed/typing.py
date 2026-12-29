@@ -109,6 +109,7 @@ class TypingSession:
         self._typed_total = 0
         self._correct_keystrokes = 0
         self._wrong_keystrokes = 0
+        self._correct_final = 0
 
     @property
     def target(self) -> str:
@@ -200,6 +201,7 @@ class TypingSession:
         self._typed_total += 1
         if char == expected:
             self._correct_keystrokes += 1
+            self._correct_final += 1
         else:
             self._wrong_keystrokes += 1
 
@@ -216,6 +218,9 @@ class TypingSession:
             return False
         if not self._typed:
             return False
+        position = len(self._typed) - 1
+        if self._typed[-1] == self._target[position]:
+            self._correct_final -= 1
         self._typed.pop()
         return True
 
@@ -256,12 +261,9 @@ class TypingSession:
         """Calculate live or final metrics for the current snapshot."""
         elapsed = self.elapsed_seconds(now)
         minutes = elapsed / 60.0
-        typed_text = self.typed
-        comparable = min(len(typed_text), len(self._target))
-        correct_final = sum(
-            1 for index in range(comparable) if typed_text[index] == self._target[index]
-        )
-        incorrect_final = len(typed_text) - correct_final
+        typed_final = len(self._typed)
+        correct_final = self._correct_final
+        incorrect_final = typed_final - correct_final
         if minutes > 0.0:
             net_cpm = correct_final / minutes
             gross_cpm = self._typed_total / minutes
@@ -271,7 +273,7 @@ class TypingSession:
         accuracy = (
             self._correct_keystrokes / self._typed_total * 100.0 if self._typed_total else 100.0
         )
-        progress = len(typed_text) / len(self._target) if self._target else 0.0
+        progress = typed_final / len(self._target) if self._target else 0.0
         return Metrics(
             elapsed_seconds=elapsed,
             elapsed_minutes=minutes,
@@ -281,7 +283,7 @@ class TypingSession:
             typed_total=self._typed_total,
             correct_keystrokes=self._correct_keystrokes,
             wrong_keystrokes=self._wrong_keystrokes,
-            typed_final=len(typed_text),
+            typed_final=typed_final,
             correct_final=correct_final,
             incorrect_final=incorrect_final,
             target_length=len(self._target),
