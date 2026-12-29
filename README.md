@@ -6,6 +6,8 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/typing-speed-tester.svg)](https://pypi.org/project/typing-speed-tester/)
 [![CI](https://github.com/mandalay-rp/typing-speed-tester/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/mandalay-rp/typing-speed-tester/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/mandalay-rp/typing-speed-tester/blob/main/LICENSE)
+![Downloads (month)](https://img.shields.io/pypi/dm/typing-speed-tester?label=Downloads)
+
 
 **English** | [Русский](https://github.com/mandalay-rp/typing-speed-tester/blob/main/README.ru.md)
 
