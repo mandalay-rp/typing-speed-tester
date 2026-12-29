@@ -462,6 +462,12 @@ class TypspeedApp(App[None]):
             self._binding_signature = signature
             self.refresh_bindings()
 
+    def _refresh_typing(self) -> None:
+        if not self._widgets_ready:
+            return
+        self._render_target_pane()
+        self._refresh_header()
+
     def _sync_ui(self) -> None:
         phase = self.phase
         has_session = self._session is not None
@@ -857,16 +863,24 @@ class TypspeedApp(App[None]):
             char = unicodedata.normalize("NFC", event.character)
             if len(char) != 1 or not char.isprintable():
                 return False
+            previous_phase = self.phase
             session.type_char(char)
-            self._refresh_all()
+            if previous_phase is Phase.RUNNING and self.phase is Phase.RUNNING:
+                self._refresh_typing()
+            else:
+                self._refresh_all()
             if session.state is TestState.FINISHED:
                 self._finish_test()
             return True
 
         if event.key == "backspace":
             if session.state is TestState.RUNNING:
+                previous_phase = self.phase
                 session.backspace()
-                self._refresh_all()
+                if previous_phase is Phase.RUNNING and self.phase is Phase.RUNNING:
+                    self._refresh_typing()
+                else:
+                    self._refresh_all()
                 if session.state is TestState.FINISHED:
                     self._finish_test()
             return True

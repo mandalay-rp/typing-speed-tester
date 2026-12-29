@@ -190,7 +190,8 @@ class TypingPane(ScrollView):
         self._typed = ""
         self._cursor = 0
         self._cursor_visible = False
-        self._lines: list[Strip] = []
+        self._ranges: list[WrappedLine] = []
+        self._lines: list[Strip | None] = []
         self._built_width = 0
         self.border_title = title
 
@@ -201,12 +202,36 @@ class TypingPane(ScrollView):
         cursor: int,
         cursor_visible: bool,
     ) -> None:
-        """Update displayed content and rebuild wrapped lines."""
+        """Update displayed content, reusing cached wrap and line data when possible."""
+        previous_typed = self._typed
+        previous_cursor = self._cursor
+        target_changed = target != self._target
         self._target = target
         self._typed = typed
         self._cursor = cursor
         self._cursor_visible = cursor_visible
-        self._rebuild()
+        width = self._available_width()
+
+        if target_changed or width != self._built_width or not self._ranges:
+            self._reflow(width)
+            return
+
+        change_index = self._single_typed_change(previous_typed, typed)
+        if change_index is None:
+            self._invalidate_lines(previous_cursor, cursor)
+        elif (
+            change_index < 0
+            or change_index >= len(self._target)
+            or self._cell_width(previous_typed, change_index)
+            != self._cell_width(typed, change_index)
+        ):
+            self._reflow(width)
+            return
+        else:
+            self._invalidate_lines(change_index, previous_cursor, cursor)
+
+        cursor_line = self._line_index_for(cursor) if cursor_visible else 0
+        self._finish_update(width, cursor_line)
 
     def _available_width(self) -> int:
         width = self.scrollable_content_region.width
@@ -216,25 +241,52 @@ class TypingPane(ScrollView):
             width = max(1, self.size.width - 4)
         return max(1, width)
 
-    def _rebuild(self) -> None:
-        width = self._available_width()
-        cursor_line = 0
-        if not self._target:
-            self._lines = [Strip.blank(width, Style())]
-        else:
-            ranges = wrap_indices(self._target, self._typed, width)
-            self._lines = [
-                build_target_strip(
-                    line, self._target, self._typed, self._cursor, self._cursor_visible, width
-                )
-                for line in ranges
-            ]
-            if self._cursor_visible:
-                cursor_line, _ = locate_position(ranges, self._cursor, self._target, self._typed)
+    def _reflow(self, width: int) -> None:
+        self._ranges = wrap_indices(self._target, self._typed, width)
+        self._lines = [None] * len(self._ranges)
         self._built_width = width
+        cursor_line = self._line_index_for(self._cursor) if self._cursor_visible else 0
+        self._finish_update(width, cursor_line)
+
+    def _rebuild(self) -> None:
+        self._reflow(self._available_width())
+
+    def _finish_update(self, width: int, cursor_line: int) -> None:
         self.virtual_size = Size(width, len(self._lines))
         self.refresh()
         self._scroll_to_cursor(cursor_line)
+
+    @staticmethod
+    def _single_typed_change(previous: str, current: str) -> int | None:
+        """Return the changed index for one append/backspace, None if same, or -1."""
+        if current == previous:
+            return None
+        if len(current) == len(previous) + 1 and current.startswith(previous):
+            return len(previous)
+        if len(current) == len(previous) - 1 and previous.startswith(current):
+            return len(current)
+        return -1
+
+    def _cell_width(self, typed: str, index: int) -> int:
+        width = max(1, cell_len(self._target[index]))
+        if index < len(typed):
+            width = max(width, max(1, cell_len(typed[index])))
+        return width
+
+    def _line_index_for(self, index: int) -> int:
+        if not self._ranges:
+            return 0
+        last_index = len(self._ranges) - 1
+        for line_no, line in enumerate(self._ranges):
+            if line.start <= index < line.end or (line_no == last_index and index == line.end):
+                return line_no
+        return last_index
+
+    def _invalidate_lines(self, *indices: int) -> None:
+        for index in indices:
+            line_no = self._line_index_for(index)
+            if 0 <= line_no < len(self._lines):
+                self._lines[line_no] = None
 
     def _scroll_to_cursor(self, cursor_line: int) -> None:
         viewport = self.scrollable_content_region.height
@@ -257,8 +309,19 @@ class TypingPane(ScrollView):
             return Strip.blank(0, self.rich_style)
         line_index = int(self.scroll_offset.y) + y
         if 0 <= line_index < len(self._lines):
-            strip = self._lines[line_index].apply_style(self.rich_style)
-            return strip.crop_extend(0, width, self.rich_style)
+            strip = self._lines[line_index]
+            if strip is None:
+                line = self._ranges[line_index]
+                strip = build_target_strip(
+                    line,
+                    self._target,
+                    self._typed,
+                    self._cursor,
+                    self._cursor_visible,
+                    self._built_width,
+                )
+                self._lines[line_index] = strip
+            return strip.apply_style(self.rich_style).crop_extend(0, width, self.rich_style)
         return Strip.blank(width, self.rich_style)
 
 

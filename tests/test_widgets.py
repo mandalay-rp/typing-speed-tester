@@ -12,6 +12,7 @@ from typspeed.widgets import (
     TARGET_ERROR_SPACE_STYLE,
     TARGET_ERROR_STYLE,
     TARGET_UNTYPED_STYLE,
+    TypingPane,
     WrappedLine,
     build_history_lines,
     build_progress_lines,
@@ -94,6 +95,30 @@ def test_target_strip_marks_wrong_space_with_background_and_keeps_matching_lette
 def test_strip_segments_compare_equal_to_expected_segment_objects() -> None:
     strip = build_target_strip(WrappedLine(0, 1), "a", "", 0, True, 1)
     assert strip._segments == [Segment("a", CURSOR_STYLE)]
+
+
+def test_typing_pane_reuses_ranges_and_builds_visible_lines_lazily() -> None:
+    pane = TypingPane("Target")
+    pane._available_width = lambda: 4  # type: ignore[method-assign]
+    pane.set_model("abcdef", "", 0, True)
+
+    assert pane._lines == [None, None]
+    assert pane.render_line(0).text == "abcd"
+    assert pane.render_line(1).text == "ef  "
+    assert pane._lines[0] is not None
+    cached_second_line = pane._lines[1]
+    cached_ranges = pane._ranges
+
+    pane.set_model("abcdef", "a", 1, True)
+
+    assert pane._ranges is cached_ranges
+    assert pane._lines[0] is None
+    assert pane._lines[1] is cached_second_line
+    assert pane.render_line(0).text == "abcd"
+
+    pane.set_model("abcdef", "a界", 2, True)
+    assert pane._ranges == [WrappedLine(0, 3), WrappedLine(3, 6)]
+    assert pane._lines == [None, None]
 
 
 def attempt(number: int, *, source: str = "Wikipedia EN · «Test»") -> AttemptRecord:
