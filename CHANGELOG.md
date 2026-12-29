@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-29
+
+### Added
+
+- Cancelling the active text load with `Esc`, both on initial load and when reloading; an earlier loaded text stays available if a reload is cancelled.
+- Faster Wikipedia loading with multi-page API requests, all returned pages used as needed, a 30-second total loading deadline, and duration-aware text collection with a one-minute continuation reserve.
+- Stronger text cleaning: extended Latin and Cyrillic letters and typeable symbols are transliterated to ASCII, emoji and untransliterable characters are removed, and localized URL/file size errors show the actual configured byte limit.
+
+### Changed
+
+- Typing-pane updates reuse cached line wrapping, build visible strips lazily, invalidate only affected lines, and use a narrower refresh while typing.
+- Typing metrics maintain final correct/incorrect counters incrementally instead of rescanning the input buffer.
+- HTML extraction batches selector passes and normalizes only the selected content candidate.
+- Configuration and statistics files share one atomic-write helper that safely closes the temporary descriptor if opening the file handle fails.
+
+### Fixed
+
+- URL validation now handles non-string values consistently, and direct URL overrides passed to `apply_cli_overrides` are validated.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
