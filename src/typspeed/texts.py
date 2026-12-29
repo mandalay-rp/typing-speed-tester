@@ -279,7 +279,9 @@ def wikipedia_api_url(language: str = DEFAULT_LANGUAGE, *, ui_language: object =
 
 def validate_url(url: str, *, ui_language: object = "auto") -> str:
     """Validate and normalize a custom source URL."""
-    candidate = (url or "").strip()
+    if not isinstance(url, str):
+        raise SourceError(translate(ui_language, "error.url_required"))
+    candidate = url.strip()
     if not candidate:
         raise SourceError(translate(ui_language, "error.url_required"))
     if any(char.isspace() for char in candidate):
@@ -559,6 +561,35 @@ def _make_client(timeout: float) -> httpx.Client:
     )
 
 
+def _format_byte_limit(max_bytes: int, *, ui_language: object = "auto") -> str:
+    """Format a byte limit with localized units for error messages."""
+    if max_bytes >= 1_000_000:
+        amount = f"{max_bytes / 1_000_000:g}"
+        unit = translate(ui_language, "units.mb")
+    elif max_bytes >= 1_000:
+        amount = f"{max_bytes / 1_000:g}"
+        unit = translate(ui_language, "units.kb")
+    else:
+        amount = str(max_bytes)
+        unit = translate(ui_language, "units.bytes")
+    return f"{amount} {unit}"
+
+
+def _too_large_error(
+    key: str,
+    max_bytes: int,
+    *,
+    ui_language: object = "auto",
+) -> SourceError:
+    return SourceError(
+        translate(
+            ui_language,
+            key,
+            limit=_format_byte_limit(max_bytes, ui_language=ui_language),
+        )
+    )
+
+
 def fetch_url_text(
     url: str,
     *,
@@ -602,14 +633,18 @@ def fetch_url_text(
 
             content_length = response.headers.get("content-length", "")
             if content_length.isdigit() and int(content_length) > max_bytes:
-                raise SourceError(translate(ui_language, "texts.url.too_large"))
+                raise _too_large_error("texts.url.too_large", max_bytes, ui_language=ui_language)
 
             chunks: list[bytes] = []
             total = 0
             for chunk in response.iter_bytes():
                 total += len(chunk)
                 if total > max_bytes:
-                    raise SourceError(translate(ui_language, "texts.url.too_large"))
+                    raise _too_large_error(
+                        "texts.url.too_large",
+                        max_bytes,
+                        ui_language=ui_language,
+                    )
                 chunks.append(chunk)
 
             final_url = str(response.url)
@@ -667,7 +702,7 @@ def fetch_file_text(
     if not stat.S_ISREG(info.st_mode):
         raise SourceError(translate(ui_language, "texts.file.not_a_file"))
     if info.st_size > max_bytes:
-        raise SourceError(translate(ui_language, "texts.file.too_large"))
+        raise _too_large_error("texts.file.too_large", max_bytes, ui_language=ui_language)
     try:
         with file_path.open("rb") as handle:
             data = handle.read(max_bytes + 1)
@@ -680,7 +715,7 @@ def fetch_file_text(
             )
         ) from exc
     if len(data) > max_bytes:
-        raise SourceError(translate(ui_language, "texts.file.too_large"))
+        raise _too_large_error("texts.file.too_large", max_bytes, ui_language=ui_language)
 
     decoded = _decode_body(
         data,

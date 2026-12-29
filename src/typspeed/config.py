@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import contextlib
 import os
 import sys
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,6 +21,7 @@ from .localization import (
     normalize_ui_language,
     translate,
 )
+from .storage import atomic_write_text
 from .texts import (
     DEFAULT_LANGUAGE,
     SourceError,
@@ -153,16 +152,8 @@ def save_config(config: AppConfig, path: Path | None = None) -> None:
         "ui_language": sanitized.ui_language,
     }
     text = tomli_w.dumps(payload)
-    temporary_name: str | None = None
     try:
-        config_path.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=".config-", suffix=".tmp", dir=str(config_path.parent), text=True
-        )
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.replace(temporary_name, config_path)
-        temporary_name = None
+        atomic_write_text(config_path, text, prefix=".config-")
     except OSError as exc:
         raise ConfigError(
             translate(
@@ -172,7 +163,3 @@ def save_config(config: AppConfig, path: Path | None = None) -> None:
                 error=exc,
             )
         ) from exc
-    finally:
-        if temporary_name is not None:
-            with contextlib.suppress(OSError):
-                os.unlink(temporary_name)

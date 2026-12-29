@@ -2,11 +2,8 @@
 
 from __future__ import annotations
 
-import contextlib
 import math
-import os
 import sys
-import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone, tzinfo
@@ -17,6 +14,7 @@ import tomli_w
 
 from .config import config_dir
 from .localization import resolve_ui_language, translate
+from .storage import atomic_write_text
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -209,16 +207,8 @@ def save_stats(
         "attempts": [_attempt_payload(attempt) for attempt in stored],
     }
     text = tomli_w.dumps(payload)
-    temporary_name: str | None = None
     try:
-        stats_path.parent.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=".stats-", suffix=".tmp", dir=str(stats_path.parent), text=True
-        )
-        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-            handle.write(text)
-        os.replace(temporary_name, stats_path)
-        temporary_name = None
+        atomic_write_text(stats_path, text, prefix=".stats-")
     except OSError as exc:
         raise StatsError(
             translate(
@@ -228,10 +218,6 @@ def save_stats(
                 error=exc,
             )
         ) from exc
-    finally:
-        if temporary_name is not None:
-            with contextlib.suppress(OSError):
-                os.unlink(temporary_name)
 
 
 def append_attempt(

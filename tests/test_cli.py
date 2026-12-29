@@ -10,6 +10,7 @@ import pytest
 from typspeed import __version__
 from typspeed.cli import apply_cli_overrides, build_parser, main, parse_args
 from typspeed.config import AppConfig, load_config, save_config
+from typspeed.texts import SourceError
 
 
 def test_parse_args_defaults() -> None:
@@ -247,7 +248,7 @@ def test_apply_cli_overrides_only_changes_requested_fields() -> None:
     duration_only = apply_cli_overrides(stored, duration=90)
     assert duration_only == AppConfig(90, "wikipedia", "https://saved.example/text")
 
-    url_only = apply_cli_overrides(stored, url="https://cli.example/text")
+    url_only = apply_cli_overrides(stored, url=" https://cli.example/text ")
     assert url_only == AppConfig(60, "url", "https://cli.example/text")
 
     language_only = apply_cli_overrides(stored, language=" RU ")
@@ -295,6 +296,13 @@ def test_apply_cli_overrides_rejects_invalid_duration() -> None:
 def test_apply_cli_overrides_rejects_invalid_language() -> None:
     with pytest.raises(ValueError):
         apply_cli_overrides(AppConfig(), language="russian language")
+
+
+def test_apply_cli_overrides_rejects_invalid_direct_url() -> None:
+    with pytest.raises(SourceError, match="URL must start with http:// or https://"):
+        apply_cli_overrides(AppConfig(), url="ftp://example.com/text", ui_language="en")
+    with pytest.raises(SourceError, match="Введите URL"):
+        apply_cli_overrides(AppConfig(), url="   ", ui_language="ru")
 
 
 def test_main_applies_overrides_without_persisting_them(

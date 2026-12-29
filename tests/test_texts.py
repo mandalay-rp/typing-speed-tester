@@ -80,6 +80,12 @@ def test_validate_url_rejects_invalid_urls(raw: str) -> None:
         validate_url(raw)
 
 
+@pytest.mark.parametrize("raw", [None, 123, ["https://example.com"]])
+def test_validate_url_rejects_non_strings(raw: object) -> None:
+    with pytest.raises(SourceError, match="Введите URL"):
+        validate_url(raw)  # type: ignore[arg-type]
+
+
 def test_normalize_text_collapses_whitespace_and_removes_invisible_chars() -> None:
     raw = "  Привет\u00a0\u00a0мир!\n\nЭто\tтест\u200b\u00ad  "
     assert normalize_text(raw) == "Привет мир! Это тест"
@@ -222,6 +228,8 @@ def test_validation_errors_are_localized_in_english() -> None:
 
     with pytest.raises(SourceError, match="Enter a source URL"):
         validate_url("", ui_language="en")
+    with pytest.raises(SourceError, match="Enter a source URL"):
+        validate_url(123, ui_language="en")  # type: ignore[arg-type]
     with pytest.raises(SourceError, match="must start with http"):
         validate_url("ftp://example.com/text", ui_language="en")
     with pytest.raises(SourceError, match="Enter a local file path"):
@@ -577,8 +585,15 @@ def test_fetch_url_text_rejects_oversized_response() -> None:
             headers={"Content-Type": "text/plain"},
         )
 
-    with make_client(handler) as client, pytest.raises(SourceError, match="слишком большая"):
+    with make_client(handler) as client, pytest.raises(SourceError, match=r"лимит 50 Б"):
         fetch_url_text("https://example.com/big", client=client, max_bytes=50)
+    with make_client(handler) as client, pytest.raises(SourceError, match=r"\(50 B limit\)"):
+        fetch_url_text(
+            "https://example.com/big",
+            client=client,
+            max_bytes=50,
+            ui_language="en",
+        )
 
 
 def test_fetch_url_text_rejects_binary_and_empty_content() -> None:
@@ -720,8 +735,12 @@ def test_fetch_file_text_rejects_oversized_file(tmp_path: Path) -> None:
     passage = tmp_path / "big.txt"
     passage.write_text("a" * 100, encoding="utf-8")
 
-    with pytest.raises(SourceError, match="слишком большой"):
+    with pytest.raises(SourceError, match=r"лимит 50 Б"):
         fetch_file_text(str(passage), max_bytes=50)
+    with pytest.raises(SourceError, match=r"\(50 B limit\)"):
+        fetch_file_text(str(passage), max_bytes=50, ui_language="en")
+    with pytest.raises(SourceError, match=r"лимит 80 Б"):
+        fetch_file_text(str(passage), max_bytes=80)
 
 
 def test_fetch_file_text_rejects_binary_and_empty_content(tmp_path: Path) -> None:

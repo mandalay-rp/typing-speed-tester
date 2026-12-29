@@ -163,7 +163,7 @@ def apply_cli_overrides(
         )
     if url is not None:
         effective.source_mode = "url"
-        effective.custom_url = url
+        effective.custom_url = validate_url(url, ui_language=resolved_ui_language)
     if file_path is not None:
         effective.source_mode = "file"
         effective.custom_file = validate_local_file(
