@@ -348,6 +348,33 @@ def test_extract_text_from_html_returns_empty_for_empty_page() -> None:
     assert extract_text_from_html("<html><body><script>alert(1)</script></body></html>") == ""
 
 
+def test_extract_text_from_html_normalizes_only_the_selected_candidate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[str] = []
+    original = normalize_text
+
+    def counting_normalize(raw: str) -> str:
+        calls.append(raw)
+        return original(raw)
+
+    monkeypatch.setattr("typspeed.texts.normalize_text", counting_normalize)
+    html = """
+    <html><body>
+      <main><p>Короткий основной блок.</p></main>
+      <article><p>Самый длинный содержательный блок страницы, который должен быть выбран
+      для извлечения текста.</p></article>
+      <div id="content"><p>Ещё один альтернативный блок текста.</p></div>
+    </body></html>
+    """
+    assert extract_text_from_html(html) == (
+        "Самый длинный содержательный блок страницы, который должен быть выбран "
+        "для извлечения текста."
+    )
+    assert len(calls) == 1
+    assert calls[0].startswith("Самый длинный")
+
+
 # ---------------------------------------------------------------------------
 # Custom URL loading
 # ---------------------------------------------------------------------------

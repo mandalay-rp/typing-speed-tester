@@ -190,7 +190,7 @@ _CHAR_REPLACEMENTS: dict[str, str] = {
     "İ": "I",
 }
 
-_REMOVE_SELECTORS = (
+_REMOVE_TAGS = (
     "script",
     "style",
     "noscript",
@@ -211,6 +211,8 @@ _REMOVE_SELECTORS = (
     "menu",
     "table",
     "figure",
+)
+_REMOVE_SELECTORS = (
     "[hidden]",
     '[aria-hidden="true"]',
     '[role="navigation"]',
@@ -408,18 +410,20 @@ def extract_text_from_html(html: str) -> str:
     if not html or not html.strip():
         return ""
     soup = BeautifulSoup(html, "html.parser")
-    for selector in _REMOVE_SELECTORS:
-        for node in soup.select(selector):
-            if not getattr(node, "decomposed", False):
-                node.decompose()
+    for node in soup.find_all(_REMOVE_TAGS):
+        if not getattr(node, "decomposed", False):
+            node.decompose()
+    for node in soup.select(", ".join(_REMOVE_SELECTORS)):
+        if not getattr(node, "decomposed", False):
+            node.decompose()
 
-    best_text = ""
-    for selector in _CONTENT_SELECTORS:
-        for node in soup.select(selector):
-            candidate = normalize_text(node.get_text(" ", strip=True))
-            if len(candidate) > len(best_text):
-                best_text = candidate
+    best_raw = ""
+    for node in soup.select(", ".join(_CONTENT_SELECTORS)):
+        candidate = node.get_text(" ", strip=True)
+        if len(candidate) > len(best_raw):
+            best_raw = candidate
 
+    best_text = normalize_text(best_raw)
     if len(best_text) < 80:
         root = soup.body if soup.body is not None else soup
         body_text = normalize_text(root.get_text(" ", strip=True))
