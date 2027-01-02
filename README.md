@@ -19,7 +19,9 @@ of every test, and reports typing speed in **characters per minute (CPM)**.
 The interface, dialogs, error messages, and command-line help are localized into Russian and English.
 They default to the system locale — Russian for users whose primary system language is Russian, English
 for everyone else — and can be overridden with the `ui_language` configuration key (`"auto"`, `"ru"`, or
-`"en"`). This README and
+`"en"`). The terminal UI works out of the box; an optional desktop GUI built with PySide6/Qt Widgets is
+available through the `gui` extra (`typspeed-gui`) and shares the same typing engine, sources, statistics,
+and configuration files. This README and
 [README.ru.md](https://github.com/mandalay-rp/typing-speed-tester/blob/main/README.ru.md) document the
 same application in English and Russian.
 
@@ -63,6 +65,9 @@ same application in English and Russian.
 - **Persistent settings** — duration, source mode, custom URL, local file path, Wikipedia language, and
   interface language are stored in a TOML configuration file; test statistics are stored separately in
   `stats.toml`.
+- **Optional desktop GUI** — install the `gui` extra and run `typspeed-gui` for a native PySide6 window with
+  the same typing, sources, results, statistics, and configuration. It adds a file chooser (`Browse…`),
+  cancellable loading from a button, and a settings dialog with live interface-language preview.
 - **Python 3.10+**, managed with `uv`, with a CI matrix for Python 3.10–3.14.
 
 ## Screenshots
@@ -83,6 +88,9 @@ depend on its palette.
   and results window.
 - Internet access for the built-in Wikipedia source and custom URLs. Local files work offline. There is no
   offline fallback text.
+- For the optional desktop GUI, a graphical session and the `gui` extra (`PySide6-Essentials`). On minimal
+  Linux systems Qt also needs the usual desktop libraries, for example `libegl1`, `libxkbcommon0`,
+  `libfontconfig1`, `libdbus-1-3`, and `libgl1`.
 
 ## Installation
 
@@ -120,6 +128,35 @@ typspeed
 After installation the main command is `typspeed`; `typing-speed-tester` and `python -m typspeed` are
 equivalent entry points.
 
+### Desktop GUI (optional)
+
+The desktop GUI is an optional extra that pulls in `PySide6-Essentials`. Install it with the `gui` extra:
+
+```bash
+uv tool install "typing-speed-tester[gui]"
+typspeed-gui
+
+# or with pipx:
+pipx install "typing-speed-tester[gui]"
+typspeed-gui
+
+# or with pip:
+pip install "typing-speed-tester[gui]"
+typspeed-gui
+```
+
+Run it without a permanent installation:
+
+```bash
+uvx --from "typing-speed-tester[gui]" typspeed-gui
+```
+
+`typspeed-gui` accepts the same one-run options as `typspeed` (`-t`/`--time`, `-l`/`--lang`/`--language`,
+`-u`/`--url`, `-f`/`--file`, `-v`/`--version`, `-h`/`--help`), and `python -m typspeed.gui` is equivalent to
+`typspeed-gui`. `--version` and `--help` work even when the `gui` extra is not installed. Running
+`typspeed-gui` without PySide6 prints a localized installation hint and exits with status 2 instead of a
+traceback. The terminal interface is part of the base install and does not need Qt.
+
 ### From source
 
 ```bash
@@ -127,6 +164,13 @@ git clone https://github.com/mandalay-rp/typing-speed-tester.git
 cd typing-speed-tester
 uv sync
 uv run typspeed
+```
+
+To work on or run the desktop GUI from the checkout, install the extra:
+
+```bash
+uv sync --extra gui
+uv run --extra gui typspeed-gui
 ```
 
 ## Usage
@@ -284,6 +328,64 @@ Statistics are stored locally in `stats.toml` next to `config.toml` (the same co
 The file is written atomically after each finished test and is never uploaded anywhere. If it cannot be
 written, Typspeed shows a warning and keeps working; the new result remains available in the current
 session. Malformed entries in the file are skipped on load.
+
+## Desktop GUI
+
+`typspeed-gui` opens a native window built with PySide6 (Qt Widgets) in a dark theme. The GUI is an optional
+front end over the same engine as the terminal application: it reads and writes the same `config.toml` and
+`stats.toml`, honours `TYPSPEED_CONFIG_DIR`, uses the same text sources, slicing, metrics, timer, early
+finish, restart, continuation, and statistics rules, and follows the same interface language. One-run
+`--time`, `--lang`, `--url`, and `--file` overrides work the same way as in `typspeed`.
+
+The window has a header with the source label and live **Time** / **Time left**, **Net CPM**, **Accuracy**,
+and **Progress** values; a typing area with word wrapping, colored highlighting (correct characters green,
+mistakes red, a wrong character over a target space on a red background, and the current position shown as a
+block cursor) and automatic vertical scrolling; a controls panel with the `−30 s` / `+30 s` buttons, URL and
+file fields, and source buttons; and a footer with the shortcut hint and the `Settings` button. Notifications
+such as configuration or statistics write warnings appear as a temporary message in the footer.
+
+Text sources, URL/file validation, error messages, retry behavior, source labels, and the results and
+statistics windows match the terminal application. The GUI adds:
+
+- **Loading with a Cancel button.** On the first load, a loading page with progress indicator and `Cancel`
+  button is shown (`Esc` also cancels). When reloading while an earlier text is already loaded, a notice bar
+  with `Cancel` appears above the controls and the old text is kept; cancelling restores it for typing.
+  A failed initial load shows a full error page with `Retry`; a failed reload shows an error notice bar with
+  `Retry` and keeps the old text.
+- **`Browse…`** next to the local file field. It opens the system file dialog with a text-file filter, fills
+  the file field with the chosen path, and does not load the file until `Open` or `Enter` is pressed.
+- **Settings dialog** (`Ctrl+,` or the `Settings` button, available in the ready and error states while not
+  loading). It edits the interface language (`Auto (system language)`, `Russian`, or `English`) and the
+  Wikipedia language code. Changing the interface language previews it immediately in the dialog and main
+  window; `Save` validates the Wikipedia code, applies the language, and writes both settings to
+  `config.toml`. `Cancel`, `Esc`, or closing the dialog restores the previous language without saving. An
+  invalid Wikipedia language code shows an inline validation error and does not close the dialog. The
+  Wikipedia language applies the next time text is loaded from Wikipedia. The TUI still reads
+  `ui_language` at startup.
+- **Results and statistics dialogs** with the same metrics, summary cards, Net CPM progress chart (drawn
+  directly with `QPainter`), trend line, and recent-results table as the TUI. The statistics dialog shows a
+  localized empty state when no tests have been completed yet.
+
+### GUI controls
+
+| Control | Action |
+| --- | --- |
+| Any printable character | Start the countdown and enter the character. |
+| `Backspace` | Delete the last typed character from the input buffer. |
+| `Esc` | Cancel the active load; during a test, finish it early and show results; in the ready state with a text field focused, return focus to the typing area; close a dialog. |
+| `Ctrl+R` | Restart the current target passage during a running test. |
+| `F5` | Load new text from the current source in the ready state and from the results dialog. |
+| `F2` | Open statistics in the ready or error state and from the results dialog (unavailable while running or loading). |
+| `←` / `→` or `−30 s` / `+30 s` | Decrease / increase the duration by 30 seconds (from 30 seconds to 10 minutes). Arrow keys are disabled while a URL or file field has focus; the buttons still work and return focus to typing. |
+| `Tab` / `Shift+Tab` | Move focus between the typing area and the URL/file fields (and the `Retry` button when shown). During a test, focus stays in the typing area. |
+| `Ctrl+,` | Open the settings dialog. |
+| `Ctrl+Q` | Quit Typspeed (application-wide shortcut). |
+| In the results dialog: `Enter` / `Ctrl+R`, `F5`, `F2`, `Esc` | Continue the same text, load a new text, open statistics, or close the dialog and continue the text from the last typed position. |
+| In the statistics dialog: `Esc`, `F2`, or `Close` | Close the dialog. |
+
+Pasting is ignored in the GUI as well; the typing view accepts only single printable characters (after NFC
+normalization) and `Backspace`. While a load is in progress, text fields, source buttons, duration controls,
+and typing input are disabled.
 
 ## Text sources
 
@@ -487,13 +589,18 @@ ui_language = "auto"
 Completed-test history is stored separately in `stats.toml` in the same directory as `config.toml`; it is
 not part of the settings file and is described in [Statistics and progress](#statistics-and-progress).
 
-`ui_language` is read at startup to choose the interface and CLI language; change it in the configuration
-file and restart Typspeed to switch languages. The setting is preserved when other settings are saved.
+`ui_language` is read at startup to choose the interface and CLI language; in the terminal application,
+change it in the configuration file and restart Typspeed to switch languages. In the desktop GUI, `Ctrl+,`
+or the `Settings` button opens a settings dialog where the interface language can be previewed live and
+saved without restarting; `Save` also updates `language` (the Wikipedia edition). The setting is preserved
+when other settings are saved.
 
 When settings are written:
 
 - **Duration changes** made with `←` / `→` or the `±30 s` buttons are saved immediately, including when they
   happen on the initial error screen.
+- **The GUI settings dialog** writes `ui_language` and `language` only when `Save` is pressed; `Cancel`,
+  `Esc`, or closing the dialog reverts the language preview and writes nothing.
 - **Source changes** are saved after a successful load: `Википедия` (`Wikipedia`) stores
   `source_mode = "wikipedia"`; loading a URL through the URL field, `Загрузить` (`Load`), `Enter`, or an
   edited retry stores `source_mode = "url"` and the loaded URL in `custom_url`; loading a local file through
@@ -530,6 +637,9 @@ When settings are written:
 - **Pasting is disabled** while typing so that tests measure typing rather than clipboard operations.
 - **Narrow terminals.** A terminal of at least 60×20 cells is recommended for readable text, complete
   controls, and the results window.
+- **Desktop GUI availability.** `typspeed-gui` requires the optional `gui` extra (`PySide6-Essentials`) and a
+  graphical session. Without the extra, the command prints a localized installation hint and exits with
+  status 2; `--version` and `--help` still work. The terminal interface never needs Qt.
 - **Interface language.** UI labels, dialogs, loading/validation/configuration/statistics errors, and CLI
   help are available in Russian and English. By default (`ui_language = "auto"`) Russian is selected for a
   Russian system locale and English for all other locales; set `ui_language = "ru"` or `ui_language = "en"` in
@@ -548,10 +658,18 @@ git clone https://github.com/mandalay-rp/typing-speed-tester.git
 cd typing-speed-tester
 
 uv sync                       # creates .venv and installs runtime + dev dependencies
-uv run typspeed               # run the application from the checkout
-uv run pytest                 # run the test suite
+uv run typspeed               # run the terminal application from the checkout
+uv run pytest                 # run the test suite (GUI tests are skipped without PySide6)
 uv run ruff check .           # lint
 uv run ruff format --check .  # check formatting (use "uv run ruff format ." to apply)
+```
+
+To run and test the desktop GUI from the checkout:
+
+```bash
+uv sync --extra gui --group gui-tests
+uv run --extra gui --group gui-tests typspeed-gui
+QT_QPA_PLATFORM=offscreen uv run --extra gui --group gui-tests pytest
 ```
 
 Test against another interpreter, for example Python 3.14:
@@ -561,8 +679,10 @@ uv run --python 3.14 pytest
 ```
 
 Runtime dependencies are declared in `pyproject.toml`: `textual`, `httpx`, `beautifulsoup4`, `anyascii`,
-`platformdirs`, `tomli-w`, and `tomli` on Python 3.10. Development dependencies live in the `dev` dependency
-group: `pytest`, `pytest-asyncio`, and `ruff`. `uv.lock` is committed for reproducible environments.
+`platformdirs`, `tomli-w`, and `tomli` on Python 3.10. `PySide6-Essentials` is the optional `gui` extra. Core development dependencies live in the `dev` dependency
+group (`pytest`, `pytest-asyncio`, and `ruff`); `pytest-qt` is kept in the separate `gui-tests` group so that
+`uv sync` without the GUI extra never loads a Qt-dependent pytest plugin. `uv.lock` is committed for
+reproducible environments.
 
 ### Releases
 
@@ -582,7 +702,7 @@ README.md / README.ru.md       English and Russian documentation
 CHANGELOG.md                   release history
 LICENSE                        MIT license
 docs/                          SVG screenshots used in the READMEs
-.github/workflows/ci.yml       tests on Python 3.10–3.14, lint, build, smoke tests
+.github/workflows/ci.yml       tests on Python 3.10–3.14, GUI tests, lint, build, smoke tests
 .github/workflows/release.yml  GitHub release creation for version tags
 src/typspeed/
   __init__.py                  package version
@@ -596,6 +716,15 @@ src/typspeed/
   localization.py              Russian/English translations, system locale detection, UI language resolution
   config.py                    TOML configuration load/save and sanitization
   typspeed.tcss                Textual CSS
+  gui/
+    __init__.py                optional desktop GUI package
+    __main__.py                typspeed-gui / python -m typspeed.gui entry point and missing-Qt hint
+    runtime.py                 QApplication bootstrap and event loop
+    controller.py              UI-independent GUI controller mirroring the TUI rules
+    main_window.py             main PySide6 window, actions, background loading, dialogs
+    typing_view.py             custom-painted text view with wrapping, highlights, and cursor
+    dialogs.py                 results, statistics chart/dialog, and settings dialogs
+    style.py                   dark Qt stylesheet and palette
 tests/
   test_typing.py               session state machine and metric formulas
   test_texts.py                URLs, local files, HTML extraction, encoding, Wikipedia, errors
@@ -605,13 +734,22 @@ tests/
   test_stats.py                statistics persistence, summaries, progress and time formatting
   test_cli.py                  argument validation, overrides, main() lifecycle
   test_app.py                  headless Textual Pilot scenarios
+  gui/
+    test_controller.py         GUI controller logic without importing Qt
+    test_main_window.py        Qt main-window scenarios (loading, typing, dialogs, settings)
+    test_dialogs.py            results, statistics, and settings dialog behavior
+    test_typing_view.py        typing view model, painting roles, input, and focus lock
+    test_entry.py              typspeed-gui flags, missing Qt hint, one-run overrides
   smoke_test.py                installed wheel/sdist smoke test
 ```
 
 ### Testing and building
 
 The tests do not access the real network: HTTP responses are mocked with `httpx.MockTransport`, and all
-timer scenarios use an injected clock. UI tests run headless with `App.run_test()` and `Pilot`.
+timer scenarios use an injected clock. TUI tests run headless with `App.run_test()` and `Pilot`; GUI tests
+use `pytest-qt` and are skipped when PySide6 is not installed. GUI tests can run without a display with
+`QT_QPA_PLATFORM=offscreen`. The CI workflow runs the base tests on Python 3.10–3.14 and a separate GUI job
+with the `gui` extra.
 
 ```bash
 uv build --no-sources
@@ -620,7 +758,9 @@ uv run --isolated --no-project --with dist/*.tar.gz tests/smoke_test.py
 ```
 
 `uv build --no-sources` produces a pure-Python wheel and a source distribution in `dist/`. The smoke test
-checks package metadata, the packaged CSS resource, `--version`, and `--help`.
+checks package metadata, the packaged CSS resource, the `typspeed-gui` console script, `--version` and
+`--help` for both `typspeed` and `typspeed-gui`, and — when PySide6 is absent from the isolated environment —
+the localized missing-dependency hint and exit code 2 from `python -m typspeed.gui`.
 
 ## License
 
@@ -630,6 +770,7 @@ Copyright (c) 2026 Alex Jurow.
 ## Acknowledgements
 
 - [Textual](https://textual.textualize.io/) and [Rich](https://github.com/Textualize/rich) — terminal UI.
+- [PySide6](https://doc.qt.io/qtforpython-6/) / [Qt](https://www.qt.io/) — optional desktop GUI.
 - [HTTPX](https://www.python-httpx.org/) and [Beautiful Soup](https://www.crummy.com/software/BeautifulSoup/) —
   HTTP client and HTML extraction.
 - [AnyAscii](https://anyascii.com/) — Unicode-to-ASCII transliteration for unsupported letters and symbols.

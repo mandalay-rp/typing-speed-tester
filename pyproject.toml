@@ -1,7 +1,7 @@
 [project]
 name = "typing-speed-tester"
-version = "0.3.0"
-description = "Terminal typing speed tester with Net/Gross CPM, live accuracy, adjustable duration, and custom online and local text sources."
+version = "0.4.0"
+description = "Typing speed tester with Net/Gross CPM, live accuracy, adjustable duration, custom text sources, terminal UI, and optional desktop GUI."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -20,6 +20,9 @@ keywords = [
     "tui",
     "terminal",
     "textual",
+    "gui",
+    "qt",
+    "pyside6",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -46,9 +49,15 @@ dependencies = [
     "tomli-w>=1,<2",
 ]
 
+[project.optional-dependencies]
+gui = [
+    "PySide6-Essentials>=6.12,<7",
+]
+
 [project.scripts]
 typspeed = "typspeed.cli:main"
 typing-speed-tester = "typspeed.cli:main"
+typspeed-gui = "typspeed.gui.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/mandalay-rp/typing-speed-tester"
@@ -61,6 +70,9 @@ dev = [
     "pytest>=8,<10",
     "pytest-asyncio>=1,<2",
     "ruff>=0.13,<1",
+]
+gui-tests = [
+    "pytest-qt>=4.4,<5",
 ]
 
 [build-system]

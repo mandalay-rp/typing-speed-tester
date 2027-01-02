@@ -29,6 +29,9 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         "common.net_cpm": "Чистые символы/мин",
         "common.gross_cpm": "Все нажатия/мин",
         "common.retry": "Повторить",
+        "common.cancel": "Отмена",
+        "common.save": "Сохранить",
+        "common.settings": "Настройки",
         "app.subtitle": "Тренажёр скорости печати",
         "app.binding.finish_early": "Завершить тест",
         "app.binding.cancel_load": "Отменить загрузку",
@@ -152,6 +155,30 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         "typing.duration.step": "Длительность должна быть кратна {step} секундам.",
         "typing.target.empty": "Текст для набора не должен быть пустым.",
         "typing.char.single": "Один ввод должен содержать ровно один символ.",
+        "gui.description": "Typspeed GUI — тренажёр скорости печати (символы в минуту).",
+        "gui.epilog": (
+            "Примеры: typspeed-gui | typspeed-gui -t 2 | typspeed-gui -l ru | "
+            "typspeed-gui -u https://example.com/article | typspeed-gui -f ./text.txt"
+        ),
+        "gui.missing_dependency": (
+            "Для графического интерфейса не установлены зависимости. Установите: "
+            'pip install "typing-speed-tester[gui]" '
+            "(или добавьте extra gui при установке через uv/pipx)."
+        ),
+        "gui.browse": "Обзор…",
+        "gui.file_dialog.title": "Выберите текстовый файл",
+        "gui.file_dialog.filter": "Текстовые файлы (*.txt *.md *.text);;Все файлы (*)",
+        "gui.footer_hint": (
+            "F5 — новый текст · F2 — статистика · Ctrl+, — настройки · Ctrl+Q — выход"
+        ),
+        "gui.settings.ui_language": "Язык интерфейса",
+        "gui.settings.wikipedia_language": "Язык Википедии",
+        "gui.settings.wikipedia_hint": (
+            "Код раздела, например en или ru. Применится при следующей загрузке из Википедии."
+        ),
+        "gui.language.auto": "Авто (как в системе)",
+        "gui.language.ru": "Русский",
+        "gui.language.en": "Английский",
         "cli.description": ("Typspeed — тренажёр скорости печати в терминале (символы в минуту)."),
         "cli.epilog": (
             "Примеры: typspeed | typspeed -t 2 | typspeed -l ru | "
@@ -185,6 +212,9 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         "common.net_cpm": "Net CPM",
         "common.gross_cpm": "Gross CPM",
         "common.retry": "Retry",
+        "common.cancel": "Cancel",
+        "common.save": "Save",
+        "common.settings": "Settings",
         "app.subtitle": "Typing Speed Tester",
         "app.binding.finish_early": "Finish test",
         "app.binding.cancel_load": "Cancel loading",
@@ -305,6 +335,29 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         "typing.duration.step": "Duration must be a multiple of {step} seconds.",
         "typing.target.empty": "Text to type must not be empty.",
         "typing.char.single": "A single input must contain exactly one character.",
+        "gui.description": "Typspeed GUI — typing speed trainer (characters per minute).",
+        "gui.epilog": (
+            "Examples: typspeed-gui | typspeed-gui -t 2 | typspeed-gui -l ru | "
+            "typspeed-gui -u https://example.com/article | typspeed-gui -f ./text.txt"
+        ),
+        "gui.missing_dependency": (
+            "GUI dependencies are not installed. Install them with: "
+            'pip install "typing-speed-tester[gui]" '
+            "(or add the gui extra when installing with uv/pipx)."
+        ),
+        "gui.browse": "Browse…",
+        "gui.file_dialog.title": "Choose a text file",
+        "gui.file_dialog.filter": "Text files (*.txt *.md *.text);;All files (*)",
+        "gui.footer_hint": ("F5 — new text · F2 — statistics · Ctrl+, — settings · Ctrl+Q — quit"),
+        "gui.settings.ui_language": "Interface language",
+        "gui.settings.wikipedia_language": "Wikipedia language",
+        "gui.settings.wikipedia_hint": (
+            "Section code, for example en or ru. Applies the next time text is loaded "
+            "from Wikipedia."
+        ),
+        "gui.language.auto": "Auto (system language)",
+        "gui.language.ru": "Russian",
+        "gui.language.en": "English",
         "cli.description": "Typspeed — terminal typing speed trainer (characters per minute).",
         "cli.epilog": (
             "Examples: typspeed | typspeed -t 2 | typspeed -l ru | "

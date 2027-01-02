@@ -67,17 +67,27 @@ def _file_argument(value: str, *, ui_language: object = "auto") -> str:
         raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
-def build_parser(ui_language: object = "auto") -> argparse.ArgumentParser:
-    """Create the Typspeed argument parser."""
+def build_parser(
+    ui_language: object = "auto",
+    *,
+    prog: str = "typspeed",
+    description_key: str = "cli.description",
+    epilog_key: str = "cli.epilog",
+) -> argparse.ArgumentParser:
+    """Create the Typspeed argument parser.
+
+    ``prog`` and the ``*_key`` arguments let other front ends (for example the
+    desktop GUI entry point) reuse the same flags with their own help texts.
+    """
     language = resolve_ui_language(ui_language)
 
     def text(key: str, /, **values: object) -> str:
         return translate(language, key, **values)
 
     parser = argparse.ArgumentParser(
-        prog="typspeed",
-        description=text("cli.description"),
-        epilog=text("cli.epilog"),
+        prog=prog,
+        description=text(description_key),
+        epilog=text(epilog_key),
     )
     source_group = parser.add_mutually_exclusive_group()
     source_group.add_argument(

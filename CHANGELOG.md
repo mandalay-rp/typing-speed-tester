@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-02
+
+### Added
+
+- Optional desktop GUI for the existing package: install the `gui` extra (`PySide6-Essentials>=6.12,<7`) and run `typspeed-gui` (or `python -m typspeed.gui`). It shares `config.toml`, `stats.toml`, `TYPSPEED_CONFIG_DIR`, text sources, normalization, slicing, metrics, timer, early finish, restart, continuation, statistics, and the Russian/English interface with the terminal application.
+- Full GUI parity with the TUI: Wikipedia, custom URL, and local file sources; background loading; the same loading, error, retry, and notice states; timer starting on the first printable character; `Backspace`; `Esc` early finish; `Ctrl+R` restart; `F5` new text; `F2` statistics; `←`/`→` and `−30 s` / `+30 s` duration controls; `Ctrl+Q` quit; same-text continuation with wrapping and attempt recording; and localized results, statistics, loading, error, and validation text.
+- GUI-specific additions: a `Browse…` (`Обзор…`) file chooser that fills the local file field, a `Cancel` button for loading on both the initial loading page and the reload notice bar, a settings dialog (`Ctrl+,` or the `Settings` button) with live interface-language preview (`auto`/`ru`/`en`, reverted on cancel/close) and validated Wikipedia language selection, and a custom-painted PySide6 typing view with word wrapping, per-character highlighting, block cursor, and auto-scroll.
+- `typspeed-gui` command-line entry point reusing the `typspeed` flags (`-t`/`--time`, `-l`/`--lang`/`--language`, `-u`/`--url`, `-f`/`--file`, `-v`/`--version`, `-h`/`--help`) as one-run overrides; `--version` and `--help` work without Qt, and a missing `PySide6` dependency prints a localized installation hint with exit code 2 instead of a traceback.
+- GUI test suite (`tests/gui/`) covering the UI-independent controller, Qt main-window scenarios, dialogs, the typing view, and the entry point, using `pytest-qt` with `QT_QPA_PLATFORM=offscreen`; tests are skipped when PySide6 is not installed. Added a GUI CI job and extended the distribution smoke test for the `typspeed-gui` entry point and missing-dependency hint.
+
+### Changed
+
+- `cli.build_parser()` now accepts `prog`, `description_key`, and `epilog_key` arguments so the GUI entry point can share the terminal parser with its own program name and localized help text.
+- Localization catalog extended with GUI keys (browse button, settings dialog, footer hint, file-dialog strings, missing-dependency hint, and empty-chart message); Russian/English parity is enforced by tests.
+- README, README.ru, `pyproject.toml` metadata (`0.4.0`, `gui` extra, `typspeed-gui` script, `pytest-qt` in the separate `gui-tests` dependency group so base installs never load a Qt-dependent pytest plugin), `uv.lock`, and CI updated for the optional desktop GUI.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added
