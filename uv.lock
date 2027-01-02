@@ -483,7 +483,7 @@ wheels = [
 
 [[package]]
 name = "typing-speed-tester"
-version = "0.4.0"
+version = "0.4.1"
 source = { editable = "." }
 dependencies = [
     { name = "anyascii" },

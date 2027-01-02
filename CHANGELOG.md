@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2027-01-02
+
+### Added
+
+- Desktop and application-menu shortcut creation: `typspeed-gui --install-shortcut` and `--remove-shortcut`, plus **Create shortcut** / **Remove shortcut** buttons in the settings dialog. Linux gets a `.desktop` entry in the applications menu and on the desktop (when present) with a packaged SVG icon, macOS gets `~/Applications/Typspeed.app`, and Windows gets `Typspeed.lnk` on the desktop using `pythonw.exe` when available. Shortcut commands require the `gui` extra and exit with the localized hint when it is missing.
+- Shortcut tests for Linux, macOS, and Windows in `tests/gui/test_shortcut.py`; entry-point tests cover the new flags, missing-Qt handling, and error output, and the distribution smoke test checks the packaged shortcut icon and flags.
+
+### Changed
+
+- Localization catalog extended with shortcut command/button/status/error keys in Russian and English, and the `typspeed-gui` help epilog mentions `--install-shortcut`.
+- README, README.ru, `pyproject.toml` metadata (`0.4.1`), and `uv.lock` updated for the shortcut release.
+
 ## [0.4.0] - 2027-01-02
 
 ### Added

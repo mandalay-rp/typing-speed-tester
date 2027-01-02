@@ -67,7 +67,8 @@ same application in English and Russian.
   `stats.toml`.
 - **Optional desktop GUI** — install the `gui` extra and run `typspeed-gui` for a native PySide6 window with
   the same typing, sources, results, statistics, and configuration. It adds a file chooser (`Browse…`),
-  cancellable loading from a button, and a settings dialog with live interface-language preview.
+  cancellable loading from a button, a settings dialog with live interface-language preview, and desktop /
+  application-menu shortcut creation (`--install-shortcut` or the settings dialog).
 - **Python 3.10+**, managed with `uv`, with a CI matrix for Python 3.10–3.14.
 
 ## Screenshots
@@ -150,6 +151,21 @@ Run it without a permanent installation:
 ```bash
 uvx --from "typing-speed-tester[gui]" typspeed-gui
 ```
+
+To launch the GUI from a desktop or application-menu shortcut instead of a terminal, create one once:
+
+```bash
+typspeed-gui --install-shortcut
+```
+
+On Linux this adds a `.desktop` entry to the applications menu and, when a desktop directory exists, a
+launcher on the desktop together with an SVG icon; on macOS it creates `~/Applications/Typspeed.app`; on
+Windows it creates `Typspeed.lnk` on the desktop, using `pythonw.exe` when available so no console window
+appears. The same shortcut can be created or removed from the settings dialog (`Ctrl+,`) with the
+**Create shortcut** / **Remove shortcut** buttons, and `typspeed-gui --remove-shortcut` removes it from the
+command line. The shortcut launches the GUI with the Python environment that created it, so install the
+`gui` extra into the environment that will run the GUI. `--install-shortcut` and `--remove-shortcut` exit
+without opening the GUI; without PySide6 they print the localized installation hint and exit with status 2.
 
 `typspeed-gui` accepts the same one-run options as `typspeed` (`-t`/`--time`, `-l`/`--lang`/`--language`,
 `-u`/`--url`, `-f`/`--file`, `-v`/`--version`, `-h`/`--help`), and `python -m typspeed.gui` is equivalent to
@@ -360,8 +376,10 @@ statistics windows match the terminal application. The GUI adds:
   window; `Save` validates the Wikipedia code, applies the language, and writes both settings to
   `config.toml`. `Cancel`, `Esc`, or closing the dialog restores the previous language without saving. An
   invalid Wikipedia language code shows an inline validation error and does not close the dialog. The
-  Wikipedia language applies the next time text is loaded from Wikipedia. The TUI still reads
-  `ui_language` at startup.
+  Wikipedia language applies the next time text is loaded from Wikipedia. The dialog also has
+  **Create shortcut** / **Remove shortcut** buttons that create or remove a desktop/application-menu
+  launcher for the current Python environment and show the created paths or any error inline. The TUI still
+  reads `ui_language` at startup.
 - **Results and statistics dialogs** with the same metrics, summary cards, Net CPM progress chart (drawn
   directly with `QPainter`), trend line, and recent-results table as the TUI. The statistics dialog shows a
   localized empty state when no tests have been completed yet.
@@ -726,6 +744,8 @@ src/typspeed/
     main_window.py             main PySide6 window, actions, background loading, dialogs
     typing_view.py             custom-painted text view with wrapping, highlights, and cursor
     dialogs.py                 results, statistics chart/dialog, and settings dialogs
+    shortcut.py                desktop/application-menu shortcut creation and removal
+    assets/typspeed.svg        shortcut and launcher icon
     style.py                   dark Qt stylesheet and palette
 tests/
   test_typing.py               session state machine and metric formulas
@@ -742,6 +762,7 @@ tests/
     test_dialogs.py            results, statistics, and settings dialog behavior
     test_typing_view.py        typing view model, painting roles, input, and focus lock
     test_entry.py              typspeed-gui flags, missing Qt hint, one-run overrides
+    test_shortcut.py           shortcut creation and removal on Linux, macOS, and Windows
   smoke_test.py                installed wheel/sdist smoke test
 ```
 

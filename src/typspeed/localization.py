@@ -158,7 +158,8 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         "gui.description": "Typspeed GUI — тренажёр скорости печати (символы в минуту).",
         "gui.epilog": (
             "Примеры: typspeed-gui | typspeed-gui -t 2 | typspeed-gui -l ru | "
-            "typspeed-gui -u https://example.com/article | typspeed-gui -f ./text.txt"
+            "typspeed-gui -u https://example.com/article | typspeed-gui -f ./text.txt | "
+            "typspeed-gui --install-shortcut"
         ),
         "gui.missing_dependency": (
             "Для графического интерфейса не установлены зависимости. Установите: "
@@ -179,6 +180,20 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         "gui.language.auto": "Авто (как в системе)",
         "gui.language.ru": "Русский",
         "gui.language.en": "Английский",
+        "gui.shortcut.install_help": (
+            "создать ярлык Typspeed на рабочем столе и в меню приложений и выйти"
+        ),
+        "gui.shortcut.remove_help": "удалить ярлык Typspeed и выйти",
+        "gui.shortcut.hint": (
+            "Создаёт ярлык запуска Typspeed для текущего окружения Python "
+            "(на рабочем столе и/или в меню приложений)."
+        ),
+        "gui.shortcut.install_button": "Создать ярлык",
+        "gui.shortcut.remove_button": "Удалить ярлык",
+        "gui.shortcut.created": "Ярлык создан:\n{paths}",
+        "gui.shortcut.removed": "Ярлык удалён:\n{paths}",
+        "gui.shortcut.none": "Ярлык не найден.",
+        "gui.shortcut.error": "Не удалось изменить ярлык: {error}",
         "cli.description": ("Typspeed — тренажёр скорости печати в терминале (символы в минуту)."),
         "cli.epilog": (
             "Примеры: typspeed | typspeed -t 2 | typspeed -l ru | "
@@ -338,7 +353,8 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         "gui.description": "Typspeed GUI — typing speed trainer (characters per minute).",
         "gui.epilog": (
             "Examples: typspeed-gui | typspeed-gui -t 2 | typspeed-gui -l ru | "
-            "typspeed-gui -u https://example.com/article | typspeed-gui -f ./text.txt"
+            "typspeed-gui -u https://example.com/article | typspeed-gui -f ./text.txt | "
+            "typspeed-gui --install-shortcut"
         ),
         "gui.missing_dependency": (
             "GUI dependencies are not installed. Install them with: "
@@ -358,6 +374,20 @@ _MESSAGES: dict[UiLanguage, dict[str, str]] = {
         "gui.language.auto": "Auto (system language)",
         "gui.language.ru": "Russian",
         "gui.language.en": "English",
+        "gui.shortcut.install_help": (
+            "create a Typspeed desktop and applications-menu shortcut and exit"
+        ),
+        "gui.shortcut.remove_help": "remove the Typspeed shortcut and exit",
+        "gui.shortcut.hint": (
+            "Creates a Typspeed launcher for the current Python environment "
+            "(on the desktop and/or in the applications menu)."
+        ),
+        "gui.shortcut.install_button": "Create shortcut",
+        "gui.shortcut.remove_button": "Remove shortcut",
+        "gui.shortcut.created": "Shortcut created:\n{paths}",
+        "gui.shortcut.removed": "Shortcut removed:\n{paths}",
+        "gui.shortcut.none": "No shortcut was found.",
+        "gui.shortcut.error": "Could not update the shortcut: {error}",
         "cli.description": "Typspeed — terminal typing speed trainer (characters per minute).",
         "cli.epilog": (
             "Examples: typspeed | typspeed -t 2 | typspeed -l ru | "

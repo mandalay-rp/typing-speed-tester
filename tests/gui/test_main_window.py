@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -786,6 +787,77 @@ def test_settings_dialog_live_preview_cancel_and_apply(qtbot, tmp_path: Path) ->
     assert window.windowTitle() == f"Typspeed — {translate('en', 'app.subtitle')}"
     assert window._settings_button.text() == translate("en", "common.settings")
     assert window.controller.phase is Phase.READY
+
+
+def test_settings_dialog_shortcut_buttons_use_shortcut_helpers(
+    qtbot,
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    stored = AppConfig(
+        duration_seconds=60,
+        source_mode="wikipedia",
+        language="en",
+        ui_language="ru",
+    )
+    window, _ = make_window(
+        qtbot,
+        tmp_path,
+        config=stored,
+        saved_config=stored,
+        config_path=tmp_path / "config.toml",
+    )
+    start_ready(qtbot, window)
+    shortcut_path = tmp_path / "Typspeed.desktop"
+    calls: list[tuple[str, object]] = []
+
+    def fake_install(*, executable=None, ui_language="auto"):
+        calls.append(("install", (executable, ui_language)))
+        return [shortcut_path]
+
+    def fake_remove():
+        calls.append(("remove", None))
+        return [shortcut_path]
+
+    monkeypatch.setattr(
+        "typspeed.gui.main_window.shortcut.install_shortcut",
+        fake_install,
+    )
+    monkeypatch.setattr(
+        "typspeed.gui.main_window.shortcut.remove_shortcut",
+        fake_remove,
+    )
+
+    def click_shortcut_buttons(dialog, store) -> None:
+        assert isinstance(dialog, SettingsDialog)
+        assert not dialog._shortcut_section.isHidden()
+        dialog._install_shortcut_button.click()
+        store["installed"] = dialog._shortcut_status_label.text()
+        dialog._remove_shortcut_button.click()
+        store["removed"] = dialog._shortcut_status_label.text()
+        dialog.reject()
+
+    captured = wait_modal(qtbot, click_shortcut_buttons)
+    window.activateWindow()
+    qtbot.wait(20)
+    QTest.keySequence(window, QKeySequence("Ctrl+,"))
+
+    assert isinstance(captured.get("dialog"), SettingsDialog)
+    assert calls == [
+        ("install", (sys.executable, "ru")),
+        ("remove", None),
+    ]
+    assert captured["installed"] == translate(
+        "ru",
+        "gui.shortcut.created",
+        paths=str(shortcut_path),
+    )
+    assert captured["removed"] == translate(
+        "ru",
+        "gui.shortcut.removed",
+        paths=str(shortcut_path),
+    )
+    assert window._settings_dialog is None
 
 
 def test_notification_toast_and_quit_action(qtbot, tmp_path: Path) -> None:

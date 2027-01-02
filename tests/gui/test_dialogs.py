@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -512,6 +513,120 @@ def test_settings_dialog_save_and_validation_error(qtbot) -> None:
     assert applied == [("en", "de")]
     assert dialog.result() == QDialog.DialogCode.Accepted
     assert not dialog._error_label.isVisible()
+
+
+def test_settings_dialog_shortcut_actions_and_retranslation(qtbot, tmp_path: Path) -> None:
+    shortcut_path = tmp_path / "Typspeed.desktop"
+    calls: list[str] = []
+    removals: list[list[Path]] = [[shortcut_path]]
+
+    def install_shortcut() -> list[Path]:
+        calls.append("install")
+        return [shortcut_path]
+
+    def remove_shortcut() -> list[Path]:
+        calls.append("remove")
+        return removals[0]
+
+    dialog = SettingsDialog(
+        ui_language="ru",
+        ui_language_setting="ru",
+        wikipedia_language="en",
+        install_shortcut_callback=install_shortcut,
+        remove_shortcut_callback=remove_shortcut,
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+
+    assert not dialog._shortcut_section.isHidden()
+    assert dialog._shortcut_hint_label.text() == translate("ru", "gui.shortcut.hint")
+    assert dialog._install_shortcut_button.text() == translate(
+        "ru",
+        "gui.shortcut.install_button",
+    )
+    assert dialog._remove_shortcut_button.text() == translate(
+        "ru",
+        "gui.shortcut.remove_button",
+    )
+    assert dialog._shortcut_status_label.isHidden()
+
+    dialog._install_shortcut_button.click()
+    assert calls == ["install"]
+    assert dialog._shortcut_status_label.text() == translate(
+        "ru",
+        "gui.shortcut.created",
+        paths=str(shortcut_path),
+    )
+    assert dialog._shortcut_status_label.isVisible()
+    assert dialog._error_label.isHidden()
+
+    dialog.ui_language_combo.setCurrentIndex(dialog.ui_language_combo.findData("en"))
+    assert dialog._shortcut_hint_label.text() == translate("en", "gui.shortcut.hint")
+    assert dialog._install_shortcut_button.text() == translate(
+        "en",
+        "gui.shortcut.install_button",
+    )
+    assert dialog._remove_shortcut_button.text() == translate(
+        "en",
+        "gui.shortcut.remove_button",
+    )
+    assert dialog._shortcut_status_label.text() == translate(
+        "en",
+        "gui.shortcut.created",
+        paths=str(shortcut_path),
+    )
+
+    dialog._remove_shortcut_button.click()
+    assert calls == ["install", "remove"]
+    assert dialog._shortcut_status_label.text() == translate(
+        "en",
+        "gui.shortcut.removed",
+        paths=str(shortcut_path),
+    )
+
+    removals[0] = []
+    dialog._remove_shortcut_button.click()
+    assert dialog._shortcut_status_label.text() == translate("en", "gui.shortcut.none")
+
+
+def test_settings_dialog_shortcut_error_is_shown_inline(qtbot) -> None:
+    def failing_install() -> list[Path]:
+        raise OSError("permission denied")
+
+    dialog = SettingsDialog(
+        ui_language="ru",
+        ui_language_setting="ru",
+        wikipedia_language="en",
+        install_shortcut_callback=failing_install,
+    )
+    qtbot.addWidget(dialog)
+    dialog.show()
+
+    assert not dialog._install_shortcut_button.isHidden()
+    assert dialog._remove_shortcut_button.isHidden()
+
+    dialog._install_shortcut_button.click()
+
+    assert dialog._error_label.isVisible()
+    assert dialog._error_label.text() == translate(
+        "ru",
+        "gui.shortcut.error",
+        error="permission denied",
+    )
+    assert dialog._shortcut_status_label.isHidden()
+    assert dialog.isVisible()
+
+    dialog.ui_language_combo.setCurrentIndex(dialog.ui_language_combo.findData("en"))
+    assert dialog._error_label.isHidden()
+
+
+def test_settings_dialog_hides_shortcut_section_without_callbacks(qtbot) -> None:
+    dialog = SettingsDialog(ui_language="en", ui_language_setting="auto")
+    qtbot.addWidget(dialog)
+    dialog.show()
+    assert dialog._shortcut_section.isHidden()
+    assert dialog._install_shortcut_button.isHidden()
+    assert dialog._remove_shortcut_button.isHidden()
 
 
 def test_settings_dialog_without_callbacks(qtbot) -> None:

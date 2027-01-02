@@ -11,6 +11,7 @@ from typspeed import __version__
 from typspeed.config import AppConfig, load_config, save_config
 from typspeed.gui import __main__ as gui_main
 from typspeed.gui import runtime as gui_runtime
+from typspeed.gui import shortcut as gui_shortcut
 from typspeed.localization import translate
 
 
@@ -51,7 +52,19 @@ def test_help_and_version_work_without_qt(
     assert help_exit.value.code == 0
     help_text = capsys.readouterr().out
     assert "typspeed-gui" in help_text
-    for flag in ("--url", "-u", "--file", "-f", "--time", "-t", "--lang", "-l", "--version"):
+    for flag in (
+        "--url",
+        "-u",
+        "--file",
+        "-f",
+        "--time",
+        "-t",
+        "--lang",
+        "-l",
+        "--version",
+        "--install-shortcut",
+        "--remove-shortcut",
+    ):
         assert flag in help_text
     assert "--help" in help_text
     assert "--input-pane" not in help_text
@@ -153,6 +166,117 @@ def test_file_override_without_existing_config_does_not_create_it(
     assert effective.custom_file == str(sample)
     assert not config_path.exists()
     assert captured["config_path"] == config_path
+
+
+def test_install_shortcut_flag_creates_shortcut_without_launching_gui(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config_path = set_config_dir(monkeypatch, tmp_path)
+    save_config(AppConfig(ui_language="ru"), config_path)
+    calls: list[object] = []
+    shortcut_path = tmp_path / "Typspeed.desktop"
+
+    def fake_install(*, ui_language: object = "auto") -> list[Path]:
+        calls.append(("install", ui_language))
+        return [shortcut_path]
+
+    def unexpected_run_gui(**kwargs: object) -> int:
+        calls.append(("run_gui", kwargs))
+        return 0
+
+    monkeypatch.setattr(gui_main, "_qt_available", lambda: True)
+    monkeypatch.setattr(gui_shortcut, "install_shortcut", fake_install)
+    monkeypatch.setattr(gui_runtime, "run_gui", unexpected_run_gui)
+
+    assert gui_main.main(["--install-shortcut"]) == 0
+
+    assert calls == [("install", "ru")]
+    captured = capsys.readouterr()
+    assert captured.out.strip() == translate(
+        "ru",
+        "gui.shortcut.created",
+        paths=str(shortcut_path),
+    )
+    assert captured.err == ""
+
+
+def test_remove_shortcut_flag_reports_removed_and_missing_shortcuts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config_path = set_config_dir(monkeypatch, tmp_path)
+    save_config(AppConfig(ui_language="en"), config_path)
+    shortcut_path = tmp_path / "Typspeed.lnk"
+    removals: list[object] = []
+    result: dict[str, list[Path]] = {"paths": [shortcut_path]}
+    monkeypatch.setattr(gui_main, "_qt_available", lambda: True)
+    monkeypatch.setattr(
+        gui_shortcut,
+        "remove_shortcut",
+        lambda: removals.append(("remove",)) or result["paths"],
+    )
+
+    assert gui_main.main(["--remove-shortcut"]) == 0
+    assert len(removals) == 1
+    captured = capsys.readouterr()
+    assert captured.out.strip() == translate(
+        "en",
+        "gui.shortcut.removed",
+        paths=str(shortcut_path),
+    )
+
+    result["paths"] = []
+    assert gui_main.main(["--remove-shortcut"]) == 0
+    assert len(removals) == 2
+    assert capsys.readouterr().out.strip() == translate("en", "gui.shortcut.none")
+
+
+def test_shortcut_flags_require_qt_and_report_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    config_path = set_config_dir(monkeypatch, tmp_path)
+    save_config(AppConfig(ui_language="ru"), config_path)
+
+    monkeypatch.setattr(gui_main, "_qt_available", lambda: False)
+    assert gui_main.main(["--install-shortcut"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == translate("ru", "gui.missing_dependency")
+
+    monkeypatch.setattr(gui_main, "_qt_available", lambda: True)
+
+    def failing_install(*, ui_language: object = "auto") -> list[Path]:
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(gui_shortcut, "install_shortcut", failing_install)
+    assert gui_main.main(["--install-shortcut"]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err.strip() == translate(
+        "ru",
+        "gui.shortcut.error",
+        error="permission denied",
+    )
+
+
+def test_shortcut_flags_are_mutually_exclusive(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    set_config_dir(monkeypatch, tmp_path)
+    monkeypatch.setattr(gui_main, "_qt_available", lambda: True)
+
+    with pytest.raises(SystemExit) as error:
+        gui_main.main(["--install-shortcut", "--remove-shortcut"])
+
+    assert error.value.code == 2
+    assert "not allowed with argument" in capsys.readouterr().err
 
 
 def test_invalid_arguments_exit_with_usage_error(

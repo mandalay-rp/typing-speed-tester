@@ -55,6 +55,8 @@ def main() -> None:
 
     gui_main = importlib.resources.files("typspeed.gui").joinpath("__main__.py")
     assert gui_main.is_file(), "the optional GUI subpackage must be packaged"
+    gui_icon = importlib.resources.files("typspeed.gui").joinpath("assets", "typspeed.svg")
+    assert gui_icon.is_file(), "the GUI shortcut icon must be packaged"
     console_scripts = entry_points(group="console_scripts")
     gui_scripts = [script for script in console_scripts if script.name == "typspeed-gui"]
     assert len(gui_scripts) == 1, "typspeed-gui console script must be installed"
@@ -95,6 +97,8 @@ def main() -> None:
             "--lang",
             "--language",
             "--version",
+            "--install-shortcut",
+            "--remove-shortcut",
             "-u",
             "-f",
             "-t",
@@ -115,6 +119,11 @@ def main() -> None:
             assert missing.stdout == ""
             assert "typing-speed-tester[gui]" in missing.stderr
             assert "Traceback" not in missing.stderr
+            missing_shortcut = _run_module("typspeed.gui", "--install-shortcut", env=env)
+            assert missing_shortcut.returncode == 2
+            assert missing_shortcut.stdout == ""
+            assert "typing-speed-tester[gui]" in missing_shortcut.stderr
+            assert "Traceback" not in missing_shortcut.stderr
 
     print(f"Smoke test passed for Typspeed {typspeed.__version__}")
 

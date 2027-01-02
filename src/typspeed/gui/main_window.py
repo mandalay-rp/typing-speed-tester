@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -39,7 +40,7 @@ from ..typing import (
     TestState,
     format_clock,
 )
-from . import style
+from . import shortcut, style
 from .controller import (
     AppController,
     ControllerListener,
@@ -814,6 +815,8 @@ class MainWindow(QMainWindow):
             wikipedia_language=saved.language,
             preview_callback=controller.preview_ui_language,
             apply_callback=controller.apply_settings,
+            install_shortcut_callback=self._install_shortcut,
+            remove_shortcut_callback=self._remove_shortcut,
             parent=self,
         )
         self._settings_dialog = dialog
@@ -822,6 +825,15 @@ class MainWindow(QMainWindow):
         finally:
             self._settings_dialog = None
             dialog.deleteLater()
+
+    def _install_shortcut(self) -> list[Path]:
+        return shortcut.install_shortcut(
+            executable=sys.executable,
+            ui_language=self._controller.ui_language,
+        )
+
+    def _remove_shortcut(self) -> list[Path]:
+        return shortcut.remove_shortcut()
 
     def _action_quit(self) -> None:
         modal = QApplication.activeModalWidget()

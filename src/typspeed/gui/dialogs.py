@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import (
@@ -682,14 +683,19 @@ class SettingsDialog(QDialog):
         wikipedia_language: str = "en",
         preview_callback: Callable[[str], None] | None = None,
         apply_callback: Callable[[str, str], None] | None = None,
+        install_shortcut_callback: Callable[[], Sequence[Path]] | None = None,
+        remove_shortcut_callback: Callable[[], Sequence[Path]] | None = None,
         parent: QWidget | None = None,
     ) -> None:
         super().__init__(parent)
         self._language = resolve_ui_language(ui_language)
         self._preview_callback = preview_callback
         self._apply_callback = apply_callback
+        self._install_shortcut_callback = install_shortcut_callback
+        self._remove_shortcut_callback = remove_shortcut_callback
         self._initial_setting = normalize_ui_language(ui_language_setting)
         self._preview_applied = False
+        self._shortcut_message: tuple[str, str | None] | None = None
         self.setModal(True)
         self.setMinimumWidth(480)
 
@@ -738,6 +744,52 @@ class SettingsDialog(QDialog):
         self._error_label.setVisible(False)
         root.addWidget(self._error_label)
 
+        self._shortcut_section = QWidget()
+        shortcut_layout = QVBoxLayout(self._shortcut_section)
+        shortcut_layout.setContentsMargins(0, 0, 0, 0)
+        shortcut_layout.setSpacing(8)
+        self._shortcut_hint_label = _label(
+            "",
+            role="muted",
+            object_name="settings-shortcut-hint",
+            wrap=True,
+        )
+        shortcut_layout.addWidget(self._shortcut_hint_label)
+        shortcut_buttons = QHBoxLayout()
+        shortcut_buttons.setSpacing(8)
+        self._install_shortcut_button = _button(
+            "",
+            object_name="settings-install-shortcut",
+        )
+        self._remove_shortcut_button = _button(
+            "",
+            object_name="settings-remove-shortcut",
+        )
+        for button in (self._install_shortcut_button, self._remove_shortcut_button):
+            button.setAutoDefault(False)
+            button.setDefault(False)
+            shortcut_buttons.addWidget(button)
+        shortcut_buttons.addStretch(1)
+        shortcut_layout.addLayout(shortcut_buttons)
+        self._shortcut_status_label = _label(
+            "",
+            role="muted",
+            tone="green",
+            object_name="settings-shortcut-status",
+            wrap=True,
+        )
+        self._shortcut_status_label.setVisible(False)
+        shortcut_layout.addWidget(self._shortcut_status_label)
+        self._shortcut_section.setVisible(
+            install_shortcut_callback is not None or remove_shortcut_callback is not None
+        )
+        root.addWidget(self._shortcut_section)
+
+        self._install_shortcut_button.clicked.connect(self._install_shortcut)
+        self._remove_shortcut_button.clicked.connect(self._remove_shortcut)
+        self._install_shortcut_button.setVisible(install_shortcut_callback is not None)
+        self._remove_shortcut_button.setVisible(remove_shortcut_callback is not None)
+
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
         buttons.addStretch(1)
@@ -776,6 +828,68 @@ class SettingsDialog(QDialog):
         self._save_button.setText(self._text("common.save"))
         for index, setting in enumerate(("auto", "ru", "en")):
             self.ui_language_combo.setItemText(index, self._text(f"gui.language.{setting}"))
+        self._shortcut_hint_label.setText(self._text("gui.shortcut.hint"))
+        self._install_shortcut_button.setText(self._text("gui.shortcut.install_button"))
+        self._remove_shortcut_button.setText(self._text("gui.shortcut.remove_button"))
+        self._render_shortcut_message()
+
+    def _render_shortcut_message(self) -> None:
+        if self._shortcut_message is None:
+            self._shortcut_status_label.clear()
+            self._shortcut_status_label.setVisible(False)
+            return
+        key, paths = self._shortcut_message
+        if paths is None:
+            self._shortcut_status_label.setText(self._text(key))
+        else:
+            self._shortcut_status_label.setText(self._text(key, paths=paths))
+        self._shortcut_status_label.setVisible(True)
+
+    def _run_shortcut_action(
+        self,
+        callback: Callable[[], Sequence[Path]],
+        *,
+        success_key: str,
+        empty_key: str | None = None,
+    ) -> None:
+        self._error_label.setVisible(False)
+        self._shortcut_message = None
+        self._render_shortcut_message()
+        try:
+            paths = list(callback())
+        except OSError as exc:
+            self._error_label.setText(self._text("gui.shortcut.error", error=str(exc)))
+            self._error_label.setVisible(True)
+            self.adjustSize()
+            return
+        if paths:
+            self._shortcut_message = (
+                success_key,
+                "\n".join(str(path) for path in paths),
+            )
+        elif empty_key is not None:
+            self._shortcut_message = (empty_key, None)
+        else:
+            self._shortcut_message = (success_key, "")
+        self._render_shortcut_message()
+        self.adjustSize()
+
+    def _install_shortcut(self) -> None:
+        if self._install_shortcut_callback is None:
+            return
+        self._run_shortcut_action(
+            self._install_shortcut_callback,
+            success_key="gui.shortcut.created",
+        )
+
+    def _remove_shortcut(self) -> None:
+        if self._remove_shortcut_callback is None:
+            return
+        self._run_shortcut_action(
+            self._remove_shortcut_callback,
+            success_key="gui.shortcut.removed",
+            empty_key="gui.shortcut.none",
+        )
 
     def _on_language_changed(self, index: int) -> None:
         setting = self.ui_language_combo.itemData(index)
