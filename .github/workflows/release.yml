@@ -25,6 +25,7 @@ jobs:
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
+      source_ref: ${{ steps.plan.outputs.source_ref }}
       create_release: ${{ steps.plan.outputs.create_release }}
       package: ${{ steps.plan.outputs.package }}
     steps:
@@ -87,6 +88,10 @@ jobs:
           create_release=false
           package=false
           exists=false
+          source_ref="${GITHUB_SHA}"
+          if [ "${event}" = "workflow_dispatch" ]; then
+            source_ref="${tag}"
+          fi
           if [ -n "${tag}" ]; then
             if gh release view "${tag}" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
               exists=true
@@ -114,10 +119,11 @@ jobs:
             fi
           fi
 
-          echo "event=${event} tag=${tag} version=${version} exists=${exists} create_release=${create_release} package=${package}"
+          echo "event=${event} tag=${tag} version=${version} source_ref=${source_ref} exists=${exists} create_release=${create_release} package=${package}"
           {
             echo "tag=${tag}"
             echo "version=${version}"
+            echo "source_ref=${source_ref}"
             echo "create_release=${create_release}"
             echo "package=${package}"
           } >> "${GITHUB_OUTPUT}"
@@ -210,10 +216,10 @@ jobs:
           path: workflow
           persist-credentials: false
 
-      - name: Checkout release source
+      - name: Checkout package source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.tag }}
+          ref: ${{ needs.prepare.outputs.source_ref }}
           path: source
           persist-credentials: false
 
