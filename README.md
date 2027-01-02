@@ -686,11 +686,13 @@ reproducible environments.
 
 ### Releases
 
-Each new application version gets a GitHub release at the matching `v<version>` tag (for example `v0.1.6`).
-The [`Release`](.github/workflows/release.yml) workflow runs on version tags, verifies that the tag matches
-`pyproject.toml`, builds and smoke-tests the distributions, extracts the matching `CHANGELOG.md` section,
-and creates the GitHub release with the wheel and source distribution attached. A push to `main` also creates
-the release for the current package version if its tag already exists and the release is missing.
+Each new application version gets a GitHub release at the matching `v<version>` tag (for example `v0.1.6`);
+a suffixed variant such as `v0.4.0-GUI` may be used for a build of the same package version. The
+[`Release`](.github/workflows/release.yml) workflow runs on version tags, verifies that the tag matches
+`pyproject.toml` (allowing a `-SUFFIX` after the version), builds and smoke-tests the distributions, extracts
+the matching `CHANGELOG.md` section, and creates the GitHub release with the wheel and source distribution
+attached. A push to `main` also creates the release for the current package version if a matching tag already
+exists and the release is missing.
 
 ### Project layout
 

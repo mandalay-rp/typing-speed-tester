@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `cli.build_parser()` now accepts `prog`, `description_key`, and `epilog_key` arguments so the GUI entry point can share the terminal parser with its own program name and localized help text.
 - Localization catalog extended with GUI keys (browse button, settings dialog, footer hint, file-dialog strings, missing-dependency hint, and empty-chart message); Russian/English parity is enforced by tests.
+- Release workflow accepts suffixed variant tags such as `v0.4.0-GUI` for the version in `pyproject.toml`, uses the resolved package version for the `CHANGELOG.md` entry, and titles the release after the tag.
 - README, README.ru, `pyproject.toml` metadata (`0.4.0`, `gui` extra, `typspeed-gui` script, `pytest-qt` in the separate `gui-tests` dependency group so base installs never load a Qt-dependent pytest plugin), `uv.lock`, and CI updated for the optional desktop GUI.
 
 ## [0.3.0] - 2026-12-29
