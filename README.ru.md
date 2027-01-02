@@ -181,7 +181,8 @@ Windows — `Typspeed.lnk` на рабочем столе с использов�
 
 | Платформа | Файл | Примечания |
 | --- | --- | --- |
-| Windows x64 | `Typspeed-<версия>-windows-x64-portable.zip` | Портативная сборка: распакуйте архив и запустите `Typspeed.exe`. Установщик и права администратора не нужны. |
+| Windows x64 | `Typspeed-<версия>-windows-x64-setup.exe` | Установщик: ставится для текущего пользователя (по умолчанию в `%LOCALAPPDATA%\Programs\Typspeed`), создаёт пункт меню «Пуск» и необязательный ярлык на рабочем столе, включает деинсталлятор. Права администратора не нужны. |
+| Windows x64 | `Typspeed-<версия>-windows-x64-portable.zip` | Портативная сборка: распакуйте архив и запустите `Typspeed.exe`. Установка и права администратора не нужны. |
 | macOS arm64 | `Typspeed-<версия>-macos-arm64.dmg` | Образ диска с `Typspeed.app` и ссылкой на `Applications`; перетащите приложение в «Программы». |
 | Linux x86_64 | `Typspeed-<версия>-linux-x86_64.AppImage` | Портативный файл: сделайте его исполняемым и запустите. |
 | Linux amd64 | `Typspeed-<версия>-linux-amd64.deb` | Пакет Debian/Ubuntu, устанавливающий `/opt/typspeed/Typspeed`, `/usr/bin/typspeed-gui`, пункт меню и значки. |
@@ -724,7 +725,7 @@ uv run --python 3.14 pytest
 `pyproject.toml` (допуская `-СУФФИКС` после версии), собирает и проверяет дистрибутивы, извлекает
 соответствующий раздел `CHANGELOG.md` и создаёт GitHub-релиз с прикреплёнными wheel и архивом исходников.
 Затем он собирает нативные GUI-пакеты на Ubuntu 22.04 (AppImage и `.deb`), macOS arm64 (DMG) и Windows
-x64 (портативный zip), проверяет их и прикрепляет к тому же релизу. При пуше в `main` релиз для текущей
+x64 (портативный zip и установщик Inno Setup), проверяет их и прикрепляет к тому же релизу. При пуше в `main` релиз для текущей
 версии пакета также создаётся, если подходящий тег уже существует, а релиз ещё не опубликован; если в
 существующем релизе ещё нет нативных пакетов, они собираются и прикрепляются. Чтобы вручную пересобрать и
 прикрепить пакеты к существующему релизу, запустите workflow через **Run workflow** (`workflow_dispatch`) с
@@ -745,7 +746,8 @@ docs/                          SVG-скриншоты для README
 packaging/
   launcher.py                  точка входа для замороженной сборки PyInstaller
   typspeed.spec                спецификация PyInstaller для GUI
-  build.py                     сборка AppImage/.deb, DMG и портативного zip для Windows
+  typspeed.iss                 описание установщика Windows для Inno Setup
+  build.py                     сборка AppImage/.deb, DMG, zip и установщика для Windows
 src/typspeed/
   __init__.py                  версия пакета
   __main__.py                  точка входа python -m typspeed

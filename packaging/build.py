@@ -312,6 +312,28 @@ def _build_macos(
     return [dmg]
 
 
+def _find_iscc() -> Path:
+    candidates: list[Path] = []
+    configured = os.environ.get("ISCC")
+    if configured:
+        candidates.append(Path(configured))
+    for name in ("iscc", "ISCC"):
+        found = shutil.which(name)
+        if found:
+            candidates.append(Path(found))
+    for variable in ("ProgramFiles(x86)", "ProgramFiles"):
+        base = os.environ.get(variable)
+        if base:
+            candidates.append(Path(base) / "Inno Setup 6" / "ISCC.exe")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SystemExit(
+        "Inno Setup 6 (ISCC.exe) is required to build the Windows installer. "
+        "Install Inno Setup or set the ISCC environment variable."
+    )
+
+
 def _build_windows(
     source: Path, version: str, dist_dir: Path, build_dir: Path, output_dir: Path
 ) -> list[Path]:
@@ -331,7 +353,22 @@ def _build_windows(
         for path in sorted(swappable.rglob("*")):
             if path.is_file():
                 zip_file.write(path, path.relative_to(stage).as_posix())
-    return [archive]
+
+    installer = output_dir / f"Typspeed-{version}-windows-x64-setup.exe"
+    _run(
+        [
+            str(_find_iscc()),
+            f"/DAppVersion={version}",
+            f"/DSourceDir={bundle}",
+            f"/DOutputDir={output_dir}",
+            f"/DIconFile={_asset(source, 'typspeed.ico')}",
+            f"/DLicenseFile={source / 'LICENSE'}",
+            str(PACKAGING_DIR / "typspeed.iss"),
+        ]
+    )
+    if not installer.is_file():
+        raise SystemExit(f"Inno Setup did not produce {installer}")
+    return [archive, installer]
 
 
 def main() -> int:

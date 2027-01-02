@@ -179,7 +179,8 @@ Ready-to-run desktop GUI packages are attached to the [GitHub Releases](https://
 
 | Platform | Artifact | Notes |
 | --- | --- | --- |
-| Windows x64 | `Typspeed-<version>-windows-x64-portable.zip` | Portable build: extract the archive and run `Typspeed.exe`. No installer or administrator rights are required. |
+| Windows x64 | `Typspeed-<version>-windows-x64-setup.exe` | Installer: installs per-user (by default to `%LOCALAPPDATA%\Programs\Typspeed`), creates Start menu and optional desktop shortcuts, and includes an uninstaller. No administrator rights are required. |
+| Windows x64 | `Typspeed-<version>-windows-x64-portable.zip` | Portable build: extract the archive and run `Typspeed.exe`. No installation or administrator rights are required. |
 | macOS arm64 | `Typspeed-<version>-macos-arm64.dmg` | Disk image with `Typspeed.app` and an `Applications` shortcut; drag the app to Applications. |
 | Linux x86_64 | `Typspeed-<version>-linux-x86_64.AppImage` | Portable executable: make it executable and run it. |
 | Linux amd64 | `Typspeed-<version>-linux-amd64.deb` | Debian/Ubuntu package that installs `/opt/typspeed/Typspeed`, `/usr/bin/typspeed-gui`, the menu entry, and icons. |
@@ -727,7 +728,7 @@ a suffixed variant such as `v0.4.0-GUI` may be used for a build of the same pack
 `pyproject.toml` (allowing a `-SUFFIX` after the version), builds and smoke-tests the distributions, extracts
 the matching `CHANGELOG.md` section, and creates the GitHub release with the wheel and source distribution
 attached. It then builds native GUI packages on Ubuntu 22.04 (AppImage and `.deb`), macOS arm64 (DMG), and
-Windows x64 (portable zip), smoke-tests each package, and attaches them to the same release. A push to `main`
+Windows x64 (portable zip and Inno Setup installer), smoke-tests each package, and attaches them to the same release. A push to `main`
 also creates the release for the current package version if a matching tag already exists and the release is
 missing, and attaches native packages when an existing release does not have them yet. To rebuild and attach
 packages to an existing release manually, run the workflow via **Run workflow** (`workflow_dispatch`) with the
@@ -748,7 +749,8 @@ docs/                          SVG screenshots used in the READMEs
 packaging/
   launcher.py                  frozen PyInstaller entry point
   typspeed.spec                PyInstaller specification for the GUI bundle
-  build.py                     AppImage/.deb, DMG, and portable Windows zip builder
+  typspeed.iss                 Inno Setup definition for the Windows installer
+  build.py                     AppImage/.deb, DMG, Windows zip/installer builder
 src/typspeed/
   __init__.py                  package version
   __main__.py                  python -m typspeed entry point

@@ -111,7 +111,8 @@ jobs:
                 "Typspeed-${version}-linux-x86_64.AppImage" \
                 "Typspeed-${version}-linux-amd64.deb" \
                 "Typspeed-${version}-macos-arm64.dmg" \
-                "Typspeed-${version}-windows-x64-portable.zip"; do
+                "Typspeed-${version}-windows-x64-portable.zip" \
+                "Typspeed-${version}-windows-x64-setup.exe"; do
                 if ! printf '%s\n' "${assets}" | grep -Fxq -- "${name}"; then
                   package=true
                 fi
@@ -238,6 +239,19 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libdbus-1-3 libegl1 libfontconfig1 libgl1 libxkbcommon0
 
+      - name: Ensure Inno Setup
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $paths = @(
+            "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+            "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+          )
+          $iscc = $paths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+          }
+
       - name: Build package
         shell: bash
         run: |
@@ -295,6 +309,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $version = "${{ needs.prepare.outputs.version }}"
           $zip = Get-ChildItem artifacts/*.zip | Select-Object -First 1
           if (-not $zip) { throw "No Windows zip artifact found" }
           Expand-Archive -LiteralPath $zip.FullName -DestinationPath extracted -Force
@@ -313,6 +328,48 @@ jobs:
           }
           Stop-Process -Id $guiProcess.Id -Force
           Write-Host "Windows portable smoke test passed"
+
+          $setup = Get-ChildItem artifacts/*-setup.exe | Select-Object -First 1
+          if (-not $setup) { throw "No Windows installer artifact found" }
+          $installDir = Join-Path $PWD "installed"
+          $installProcess = Start-Process -FilePath $setup.FullName `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/DIR=`"$installDir`"" `
+            -Wait -PassThru
+          if ($installProcess.ExitCode -ne 0) {
+            throw "Windows installer exited with $($installProcess.ExitCode)"
+          }
+          $installedExe = Join-Path $installDir "Typspeed.exe"
+          if (-not (Test-Path -LiteralPath $installedExe)) {
+            throw "Typspeed.exe was not installed to $installedExe"
+          }
+          if (-not (Test-Path -LiteralPath (Join-Path $installDir "LICENSE.txt"))) {
+            throw "LICENSE.txt was not installed"
+          }
+          $versionProcess = Start-Process -FilePath $installedExe -ArgumentList "--version" -Wait -PassThru
+          if ($versionProcess.ExitCode -ne 0) {
+            throw "Installed Typspeed --version exited with $($versionProcess.ExitCode)"
+          }
+          $guiProcess = Start-Process -FilePath $installedExe -PassThru
+          Start-Sleep -Seconds 6
+          if ($guiProcess.HasExited) {
+            throw "Installed Typspeed GUI exited early with $($guiProcess.ExitCode)"
+          }
+          Stop-Process -Id $guiProcess.Id -Force
+          $uninstaller = Join-Path $installDir "unins000.exe"
+          if (-not (Test-Path -LiteralPath $uninstaller)) {
+            throw "Uninstaller not found at $uninstaller"
+          }
+          $uninstallProcess = Start-Process -FilePath $uninstaller `
+            -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" `
+            -Wait -PassThru
+          if ($uninstallProcess.ExitCode -ne 0) {
+            throw "Uninstaller exited with $($uninstallProcess.ExitCode)"
+          }
+          Start-Sleep -Seconds 3
+          if (Test-Path -LiteralPath $installedExe) {
+            throw "Typspeed.exe still present after uninstall"
+          }
+          Write-Host "Windows installer smoke test passed (Typspeed $version)"
 
       - name: Attach package to GitHub release
         shell: bash

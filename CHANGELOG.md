@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Native desktop GUI packages attached to GitHub releases: `Typspeed-<version>-windows-x64-portable.zip` (portable PyInstaller build), `Typspeed-<version>-macos-arm64.dmg` (ad-hoc signed app bundle), `Typspeed-<version>-linux-x86_64.AppImage`, and `Typspeed-<version>-linux-amd64.deb`. The packages include only the desktop GUI and no terminal `typspeed` command, include 256px PNG/ICO/ICNS icons derived from the existing SVG icon, and are unsigned.
-- `packaging/` with a frozen launcher, PyInstaller specification, and a platform-dispatch build script; `.github/workflows/release.yml` now builds, smoke-tests, and uploads the packages on release tags, attaches missing packages when a release already exists, and accepts `workflow_dispatch` with an existing tag. Added `--install-shortcut`/`--remove-shortcut` support for frozen builds (including AppImage paths and copying a macOS app bundle).
+- Native desktop GUI packages attached to GitHub releases: `Typspeed-<version>-windows-x64-setup.exe` (per-user Inno Setup installer), `Typspeed-<version>-windows-x64-portable.zip` (portable PyInstaller build), `Typspeed-<version>-macos-arm64.dmg` (ad-hoc signed app bundle), `Typspeed-<version>-linux-x86_64.AppImage`, and `Typspeed-<version>-linux-amd64.deb`. The packages include only the desktop GUI and no terminal `typspeed` command, include 256px PNG/ICO/ICNS icons derived from the existing SVG icon, and are unsigned.
+- `packaging/` with a frozen launcher, PyInstaller specification, Inno Setup installer script, and a platform-dispatch build script; `.github/workflows/release.yml` now builds, smoke-tests, and uploads the packages on release tags, attaches missing packages when a release already exists, and accepts `workflow_dispatch` with an existing tag. Added `--install-shortcut`/`--remove-shortcut` support for frozen builds (including AppImage paths and copying a macOS app bundle).
 
 ### Changed
 
