@@ -726,7 +726,7 @@ a suffixed variant such as `v0.4.0-GUI` may be used for a build of the same pack
 [`Release`](.github/workflows/release.yml) workflow runs on version tags, verifies that the tag matches
 `pyproject.toml` (allowing a `-SUFFIX` after the version), builds and smoke-tests the distributions, extracts
 the matching `CHANGELOG.md` section, and creates the GitHub release with the wheel and source distribution
-attached. It then builds native GUI packages on Ubuntu 22.04 (AppImage and `.deb`), macOS 14 arm64 (DMG), and
+attached. It then builds native GUI packages on Ubuntu 22.04 (AppImage and `.deb`), macOS 15 arm64 (DMG), and
 Windows x64 (portable zip), smoke-tests each package, and attaches them to the same release. A push to `main`
 also creates the release for the current package version if a matching tag already exists and the release is
 missing, and attaches native packages when an existing release does not have them yet. To rebuild and attach
