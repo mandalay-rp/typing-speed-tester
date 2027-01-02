@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import contextlib
-import sys
 import threading
 import time
 from collections.abc import Callable
@@ -827,10 +826,7 @@ class MainWindow(QMainWindow):
             dialog.deleteLater()
 
     def _install_shortcut(self) -> list[Path]:
-        return shortcut.install_shortcut(
-            executable=sys.executable,
-            ui_language=self._controller.ui_language,
-        )
+        return shortcut.install_shortcut(ui_language=self._controller.ui_language)
 
     def _remove_shortcut(self) -> list[Path]:
         return shortcut.remove_shortcut()

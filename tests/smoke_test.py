@@ -55,8 +55,9 @@ def main() -> None:
 
     gui_main = importlib.resources.files("typspeed.gui").joinpath("__main__.py")
     assert gui_main.is_file(), "the optional GUI subpackage must be packaged"
-    gui_icon = importlib.resources.files("typspeed.gui").joinpath("assets", "typspeed.svg")
-    assert gui_icon.is_file(), "the GUI shortcut icon must be packaged"
+    for icon_name in ("typspeed.svg", "typspeed.png", "typspeed.ico", "typspeed.icns"):
+        gui_icon = importlib.resources.files("typspeed.gui").joinpath("assets", icon_name)
+        assert gui_icon.is_file(), f"the GUI icon {icon_name} must be packaged"
     console_scripts = entry_points(group="console_scripts")
     gui_scripts = [script for script in console_scripts if script.name == "typspeed-gui"]
     assert len(gui_scripts) == 1, "typspeed-gui console script must be installed"

@@ -173,6 +173,23 @@ without opening the GUI; without PySide6 they print the localized installation h
 `typspeed-gui` without PySide6 prints a localized installation hint and exits with status 2 instead of a
 traceback. The terminal interface is part of the base install and does not need Qt.
 
+#### Ready-made packages
+
+Ready-to-run desktop GUI packages are attached to the [GitHub Releases](https://github.com/mandalay-rp/typing-speed-tester/releases):
+
+| Platform | Artifact | Notes |
+| --- | --- | --- |
+| Windows x64 | `Typspeed-<version>-windows-x64-portable.zip` | Portable build: extract the archive and run `Typspeed.exe`. No installer or administrator rights are required. |
+| macOS arm64 | `Typspeed-<version>-macos-arm64.dmg` | Disk image with `Typspeed.app` and an `Applications` shortcut; drag the app to Applications. |
+| Linux x86_64 | `Typspeed-<version>-linux-x86_64.AppImage` | Portable executable: make it executable and run it. |
+| Linux amd64 | `Typspeed-<version>-linux-amd64.deb` | Debian/Ubuntu package that installs `/opt/typspeed/Typspeed`, `/usr/bin/typspeed-gui`, the menu entry, and icons. |
+
+These packages bundle only the desktop GUI, not the terminal `typspeed` command. They are unsigned: there is
+no Windows Authenticode certificate and no Apple Developer ID or notarization, so Windows SmartScreen and
+macOS Gatekeeper may warn about an unknown publisher. Use **Open** from the context menu on macOS or
+**More info → Run anyway** on Windows to start them. The Linux builds target Ubuntu 22.04 or newer (glibc
+2.35+). Shortcut creation and removal from the settings dialog also work in the packaged builds.
+
 ### From source
 
 ```bash
@@ -709,8 +726,12 @@ a suffixed variant such as `v0.4.0-GUI` may be used for a build of the same pack
 [`Release`](.github/workflows/release.yml) workflow runs on version tags, verifies that the tag matches
 `pyproject.toml` (allowing a `-SUFFIX` after the version), builds and smoke-tests the distributions, extracts
 the matching `CHANGELOG.md` section, and creates the GitHub release with the wheel and source distribution
-attached. A push to `main` also creates the release for the current package version if a matching tag already
-exists and the release is missing.
+attached. It then builds native GUI packages on Ubuntu 22.04 (AppImage and `.deb`), macOS 14 arm64 (DMG), and
+Windows x64 (portable zip), smoke-tests each package, and attaches them to the same release. A push to `main`
+also creates the release for the current package version if a matching tag already exists and the release is
+missing, and attaches native packages when an existing release does not have them yet. To rebuild and attach
+packages to an existing release manually, run the workflow via **Run workflow** (`workflow_dispatch`) with the
+release tag.
 
 ### Project layout
 
@@ -723,7 +744,11 @@ CHANGELOG.md                   release history
 LICENSE                        MIT license
 docs/                          SVG screenshots used in the READMEs
 .github/workflows/ci.yml       tests on Python 3.10–3.14, GUI tests, lint, build, smoke tests
-.github/workflows/release.yml  GitHub release creation for version tags
+.github/workflows/release.yml  GitHub release creation and native GUI packages for version tags
+packaging/
+  launcher.py                  frozen PyInstaller entry point
+  typspeed.spec                PyInstaller specification for the GUI bundle
+  build.py                     AppImage/.deb, DMG, and portable Windows zip builder
 src/typspeed/
   __init__.py                  package version
   __main__.py                  python -m typspeed entry point
@@ -745,7 +770,7 @@ src/typspeed/
     typing_view.py             custom-painted text view with wrapping, highlights, and cursor
     dialogs.py                 results, statistics chart/dialog, and settings dialogs
     shortcut.py                desktop/application-menu shortcut creation and removal
-    assets/typspeed.svg        shortcut and launcher icon
+    assets/typspeed.{svg,png,ico,icns}  shortcut, window, and package icons
     style.py                   dark Qt stylesheet and palette
 tests/
   test_typing.py               session state machine and metric formulas
@@ -778,6 +803,9 @@ with the `gui` extra.
 uv build --no-sources
 uv run --isolated --no-project --with dist/*.whl tests/smoke_test.py
 uv run --isolated --no-project --with dist/*.tar.gz tests/smoke_test.py
+
+# Native GUI package for the current platform (output in dist/):
+uv run --extra gui --with "pyinstaller>=6.16,<7" python packaging/build.py
 ```
 
 `uv build --no-sources` produces a pure-Python wheel and a source distribution in `dist/`. The smoke test

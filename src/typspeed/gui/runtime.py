@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from importlib import resources
 from pathlib import Path
 
 from ..config import AppConfig
@@ -31,6 +32,7 @@ def run_gui(
     application.setApplicationName("Typspeed")
     application.setApplicationDisplayName("Typspeed")
     application.setOrganizationName("Typspeed")
+    application.setWindowIcon(_window_icon())
     application.setStyleSheet(build_stylesheet())
 
     window = MainWindow(
@@ -46,3 +48,10 @@ def run_gui(
 
 
 __all__ = ["run_gui"]
+
+
+def _window_icon():
+    from PySide6.QtGui import QIcon
+
+    icon_path = resources.files("typspeed.gui").joinpath("assets", "typspeed.png")
+    return QIcon(str(icon_path))

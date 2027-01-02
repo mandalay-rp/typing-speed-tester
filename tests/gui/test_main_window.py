@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import sys
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -811,7 +810,7 @@ def test_settings_dialog_shortcut_buttons_use_shortcut_helpers(
     shortcut_path = tmp_path / "Typspeed.desktop"
     calls: list[tuple[str, object]] = []
 
-    def fake_install(*, executable=None, ui_language="auto"):
+    def fake_install(*, ui_language="auto", executable=None, frozen=None):
         calls.append(("install", (executable, ui_language)))
         return [shortcut_path]
 
@@ -844,7 +843,7 @@ def test_settings_dialog_shortcut_buttons_use_shortcut_helpers(
 
     assert isinstance(captured.get("dialog"), SettingsDialog)
     assert calls == [
-        ("install", (sys.executable, "ru")),
+        ("install", (None, "ru")),
         ("remove", None),
     ]
     assert captured["installed"] == translate(

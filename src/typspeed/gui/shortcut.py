@@ -9,6 +9,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from importlib import resources
 from pathlib import Path
 
@@ -79,8 +80,13 @@ def _desktop_exec_arg(arg: str) -> str:
     return f'"{escaped}"'
 
 
-def _desktop_entry(executable: str, icon_path: Path) -> str:
-    exec_line = " ".join(_desktop_exec_arg(part) for part in (executable, "-m", "typspeed.gui"))
+def _desktop_entry(
+    executable: str,
+    icon_path: Path,
+    *,
+    arguments: Sequence[str] = ("-m", "typspeed.gui"),
+) -> str:
+    exec_line = " ".join(_desktop_exec_arg(part) for part in (executable, *arguments))
     comment_en = translate("en", "gui.description").replace("\n", " ")
     comment_ru = translate("ru", "gui.description").replace("\n", " ")
     lines = [
@@ -126,13 +132,14 @@ def _refresh_desktop_database(apps_dir: Path) -> None:
         )
 
 
-def _install_linux(home: Path, executable: str) -> list[Path]:
+def _install_linux(home: Path, executable: str, *, frozen: bool = False) -> list[Path]:
     data_home = _linux_data_home(home)
     icon_path = data_home / "icons" / "hicolor" / "scalable" / "apps" / LINUX_ICON_FILE
     icon_path.parent.mkdir(parents=True, exist_ok=True)
     icon_path.write_text(_icon_svg(), encoding="utf-8")
 
-    content = _desktop_entry(executable, icon_path)
+    arguments: tuple[str, ...] = () if frozen else ("-m", "typspeed.gui")
+    content = _desktop_entry(executable, icon_path, arguments=arguments)
     app_entry = data_home / "applications" / LINUX_DESKTOP_FILE
     app_entry.parent.mkdir(parents=True, exist_ok=True)
     app_entry.write_text(content, encoding="utf-8")
@@ -173,8 +180,29 @@ def _remove_linux(home: Path) -> list[Path]:
     return removed
 
 
-def _install_macos(home: Path, executable: str) -> list[Path]:
+def _frozen_macos_bundle(executable: str) -> Path | None:
+    candidate = Path(executable).resolve()
+    for parent in candidate.parents:
+        if parent.suffix == ".app" and (parent / "Contents").is_dir():
+            return parent
+    return None
+
+
+def _install_macos(home: Path, executable: str, *, frozen: bool = False) -> list[Path]:
     app = home / "Applications" / MACOS_APP_NAME
+    if frozen:
+        bundle = _frozen_macos_bundle(executable)
+        if bundle is not None:
+            if bundle.resolve() == app.resolve():
+                return [app]
+            app.parent.mkdir(parents=True, exist_ok=True)
+            if app.is_symlink() or app.is_file():
+                app.unlink()
+            elif app.is_dir():
+                shutil.rmtree(app)
+            shutil.copytree(bundle, app, symlinks=True)
+            return [app]
+
     contents = app / "Contents"
     macos = contents / "MacOS"
     resource_dir = contents / "Resources"
@@ -182,8 +210,9 @@ def _install_macos(home: Path, executable: str) -> list[Path]:
     resource_dir.mkdir(parents=True, exist_ok=True)
 
     launcher = macos / "Typspeed"
+    module_args = "" if frozen else " -m typspeed.gui"
     launcher.write_text(
-        f'#!/bin/sh\nexec {shlex.quote(executable)} -m typspeed.gui "$@"\n',
+        f'#!/bin/sh\nexec {shlex.quote(executable)}{module_args} "$@"\n',
         encoding="utf-8",
     )
     launcher.chmod(0o755)
@@ -224,19 +253,27 @@ def _windows_target(executable: str) -> str:
     return executable
 
 
-def _install_windows(home: Path, executable: str, ui_language: object) -> list[Path]:
+def _install_windows(
+    home: Path,
+    executable: str,
+    ui_language: object,
+    *,
+    frozen: bool = False,
+) -> list[Path]:
     powershell = shutil.which("powershell") or shutil.which("pwsh")
     if powershell is None:
         raise OSError("PowerShell is required to create a Windows shortcut.")
 
     shortcut = home / "Desktop" / WINDOWS_SHORTCUT_NAME
     shortcut.parent.mkdir(parents=True, exist_ok=True)
+    target = executable if frozen else _windows_target(executable)
+    arguments = "" if frozen else "-m typspeed.gui"
     environment = os.environ.copy()
     environment.update(
         {
             "TYPSPEED_SHORTCUT_PATH": str(shortcut),
-            "TYPSPEED_SHORTCUT_TARGET": _windows_target(executable),
-            "TYPSPEED_SHORTCUT_ARGS": "-m typspeed.gui",
+            "TYPSPEED_SHORTCUT_TARGET": target,
+            "TYPSPEED_SHORTCUT_ARGS": arguments,
             "TYPSPEED_SHORTCUT_WORKDIR": str(home),
             "TYPSPEED_SHORTCUT_DESCRIPTION": translate(ui_language, "gui.description"),
         }
@@ -285,17 +322,32 @@ def install_shortcut(
     executable: str | None = None,
     system: str | None = None,
     ui_language: object = "auto",
+    frozen: bool | None = None,
 ) -> list[Path]:
-    """Create a desktop shortcut and return the created launcher paths."""
+    """Create a desktop shortcut and return the created launcher paths.
+
+    In a frozen (PyInstaller) build the shortcut launches the executable
+    directly instead of passing ``-m typspeed.gui``; inside an AppImage the
+    shortcut targets the ``$APPIMAGE`` file itself so it survives the temporary
+    mount.
+    """
     home_dir = home if home is not None else Path.home()
-    executable_path = executable if executable is not None else sys.executable
+    frozen_flag = bool(getattr(sys, "frozen", False)) if frozen is None else frozen
+    if executable is not None:
+        executable_path = executable
+    else:
+        executable_path = sys.executable
+        if frozen_flag:
+            appimage = os.environ.get("APPIMAGE")
+            if appimage:
+                executable_path = appimage
     platform_name = system if system is not None else platform.system()
     if platform_name == "Linux":
-        return _install_linux(home_dir, executable_path)
+        return _install_linux(home_dir, executable_path, frozen=frozen_flag)
     if platform_name == "Darwin":
-        return _install_macos(home_dir, executable_path)
+        return _install_macos(home_dir, executable_path, frozen=frozen_flag)
     if platform_name == "Windows":
-        return _install_windows(home_dir, executable_path, ui_language)
+        return _install_windows(home_dir, executable_path, ui_language, frozen=frozen_flag)
     raise OSError(f"Unsupported platform: {platform_name}")
 
 

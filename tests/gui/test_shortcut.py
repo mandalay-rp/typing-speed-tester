@@ -19,10 +19,19 @@ def isolated_desktop_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shortcut.shutil, "which", lambda name: None)
 
 
-def test_icon_asset_is_packaged() -> None:
-    icon = resources.files("typspeed.gui").joinpath("assets", "typspeed.svg")
+@pytest.mark.parametrize(
+    ("name", "magic"),
+    [
+        ("typspeed.svg", b"<svg"),
+        ("typspeed.png", b"\x89PNG\r\n\x1a\n"),
+        ("typspeed.ico", b"\x00\x00\x01\x00"),
+        ("typspeed.icns", b"icns"),
+    ],
+)
+def test_icon_assets_are_packaged(name: str, magic: bytes) -> None:
+    icon = resources.files("typspeed.gui").joinpath("assets", name)
     assert icon.is_file()
-    assert "<svg" in icon.read_text(encoding="utf-8")
+    assert icon.read_bytes().startswith(magic)
 
 
 @pytest.mark.parametrize(
@@ -303,3 +312,101 @@ def test_unsupported_platform_raises(tmp_path: Path) -> None:
         shortcut.install_shortcut(home=tmp_path, executable="/usr/bin/python3", system="Plan9")
     with pytest.raises(OSError, match="Unsupported platform"):
         shortcut.remove_shortcut(home=tmp_path, system="Plan9")
+
+
+def test_frozen_linux_shortcut_launches_executable_directly(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+
+    created = shortcut.install_shortcut(
+        home=home,
+        executable="/opt/Typspeed/Typspeed",
+        system="Linux",
+        frozen=True,
+    )
+
+    app_entry = home / ".local" / "share" / "applications" / "typspeed.desktop"
+    assert created == [app_entry]
+    content = app_entry.read_text(encoding="utf-8")
+    assert "Exec=/opt/Typspeed/Typspeed\n" in content
+    assert "-m typspeed.gui" not in content
+
+
+def test_frozen_appimage_shortcut_uses_appimage_path(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    appimage = tmp_path / "Typspeed-0.4.1-linux-x86_64.AppImage"
+    monkeypatch.setenv("APPIMAGE", str(appimage))
+
+    shortcut.install_shortcut(home=home, system="Linux", frozen=True)
+
+    app_entry = home / ".local" / "share" / "applications" / "typspeed.desktop"
+    assert f"Exec={appimage}\n" in app_entry.read_text(encoding="utf-8")
+
+
+def test_frozen_windows_shortcut_targets_executable_directly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    captured: dict[str, str] = {}
+
+    def fake_run(command, **kwargs):
+        env = kwargs["env"]
+        captured["target"] = env["TYPSPEED_SHORTCUT_TARGET"]
+        captured["arguments"] = env["TYPSPEED_SHORTCUT_ARGS"]
+        Path(env["TYPSPEED_SHORTCUT_PATH"]).write_text("shortcut", encoding="utf-8")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(
+        shortcut.shutil,
+        "which",
+        lambda name: "powershell" if name == "powershell" else None,
+    )
+    monkeypatch.setattr(shortcut.subprocess, "run", fake_run)
+
+    created = shortcut.install_shortcut(
+        home=home,
+        executable=r"C:\Apps\Typspeed\Typspeed.exe",
+        system="Windows",
+        frozen=True,
+    )
+
+    assert created == [home / "Desktop" / "Typspeed.lnk"]
+    assert captured["target"] == r"C:\Apps\Typspeed\Typspeed.exe"
+    assert captured["arguments"] == ""
+
+
+def test_frozen_macos_shortcut_copies_app_bundle(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    home.mkdir()
+    source_app = tmp_path / "Mounted" / "Typspeed.app"
+    launcher = source_app / "Contents" / "MacOS" / "Typspeed"
+    launcher.parent.mkdir(parents=True)
+    launcher.write_text("binary", encoding="utf-8")
+    (source_app / "Contents" / "Info.plist").write_text("plist", encoding="utf-8")
+
+    created = shortcut.install_shortcut(
+        home=home,
+        executable=str(launcher),
+        system="Darwin",
+        frozen=True,
+    )
+
+    installed = home / "Applications" / "Typspeed.app"
+    assert created == [installed]
+    assert (installed / "Contents" / "MacOS" / "Typspeed").read_text(encoding="utf-8") == "binary"
+    assert (installed / "Contents" / "Info.plist").is_file()
+
+    # Installing from the already installed bundle is a no-op instead of deleting itself.
+    assert shortcut.install_shortcut(
+        home=home,
+        executable=str(installed / "Contents" / "MacOS" / "Typspeed"),
+        system="Darwin",
+        frozen=True,
+    ) == [installed]
+    assert (installed / "Contents" / "MacOS" / "Typspeed").is_file()

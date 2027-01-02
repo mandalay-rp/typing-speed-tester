@@ -175,6 +175,23 @@ Windows — `Typspeed.lnk` на рабочем столе с использов�
 `typspeed-gui` без PySide6, команда печатает локализованную подсказку об установке и завершается с кодом 2
 вместо трейсбека. Терминальный интерфейс входит в базовую установку и не требует Qt.
 
+#### Готовые сборки
+
+Готовые сборки десктопного GUI прикрепляются к [GitHub-релизам](https://github.com/mandalay-rp/typing-speed-tester/releases):
+
+| Платформа | Файл | Примечания |
+| --- | --- | --- |
+| Windows x64 | `Typspeed-<версия>-windows-x64-portable.zip` | Портативная сборка: распакуйте архив и запустите `Typspeed.exe`. Установщик и права администратора не нужны. |
+| macOS arm64 | `Typspeed-<версия>-macos-arm64.dmg` | Образ диска с `Typspeed.app` и ссылкой на `Applications`; перетащите приложение в «Программы». |
+| Linux x86_64 | `Typspeed-<версия>-linux-x86_64.AppImage` | Портативный файл: сделайте его исполняемым и запустите. |
+| Linux amd64 | `Typspeed-<версия>-linux-amd64.deb` | Пакет Debian/Ubuntu, устанавливающий `/opt/typspeed/Typspeed`, `/usr/bin/typspeed-gui`, пункт меню и значки. |
+
+Эти сборки содержат только десктопный GUI, без терминальной команды `typspeed`. Они не подписаны: нет
+сертификата Windows Authenticode и Apple Developer ID с нотаризацией, поэтому Windows SmartScreen и macOS
+Gatekeeper могут предупредить о неизвестном издателе. В macOS выберите **Открыть** в контекстном меню, в
+Windows — **Подробнее → Выполнить в любом случае**. Linux-сборки рассчитаны на Ubuntu 22.04 и новее (glibc
+2.35+). Создание и удаление ярлыков из диалога настроек также работают в упакованных сборках.
+
 ### Из исходников
 
 ```bash
@@ -706,8 +723,12 @@ uv run --python 3.14 pytest
 [`Release`](.github/workflows/release.yml) запускается на тегах версий, проверяет соответствие тега
 `pyproject.toml` (допуская `-СУФФИКС` после версии), собирает и проверяет дистрибутивы, извлекает
 соответствующий раздел `CHANGELOG.md` и создаёт GitHub-релиз с прикреплёнными wheel и архивом исходников.
-При пуше в `main` релиз для текущей версии пакета также создаётся, если подходящий тег уже существует, а
-релиз ещё не опубликован.
+Затем он собирает нативные GUI-пакеты на Ubuntu 22.04 (AppImage и `.deb`), macOS 14 arm64 (DMG) и Windows
+x64 (портативный zip), проверяет их и прикрепляет к тому же релизу. При пуше в `main` релиз для текущей
+версии пакета также создаётся, если подходящий тег уже существует, а релиз ещё не опубликован; если в
+существующем релизе ещё нет нативных пакетов, они собираются и прикрепляются. Чтобы вручную пересобрать и
+прикрепить пакеты к существующему релизу, запустите workflow через **Run workflow** (`workflow_dispatch`) с
+тегом релиза.
 
 ### Структура проекта
 
@@ -720,7 +741,11 @@ CHANGELOG.md                   история изменений
 LICENSE                        лицензия MIT
 docs/                          SVG-скриншоты для README
 .github/workflows/ci.yml       тесты на Python 3.10–3.14, GUI-тесты, линтер, сборка, smoke-тесты
-.github/workflows/release.yml  создание GitHub-релизов для тегов версий
+.github/workflows/release.yml  создание GitHub-релизов и нативных GUI-пакетов для тегов версий
+packaging/
+  launcher.py                  точка входа для замороженной сборки PyInstaller
+  typspeed.spec                спецификация PyInstaller для GUI
+  build.py                     сборка AppImage/.deb, DMG и портативного zip для Windows
 src/typspeed/
   __init__.py                  версия пакета
   __main__.py                  точка входа python -m typspeed
@@ -742,7 +767,7 @@ src/typspeed/
     typing_view.py             собственная отрисовка текста: перенос, подсветка, курсор
     dialogs.py                 диалоги результатов, статистики (график) и настроек
     shortcut.py                создание и удаление ярлыков для рабочего стола и меню приложений
-    assets/typspeed.svg        значок для ярлыка и лаунчера
+    assets/typspeed.{svg,png,ico,icns}  значки для ярлыка, окна и пакетов
     style.py                   тёмная таблица стилей Qt и палитра
 tests/
   test_typing.py               состояния сессии и формулы метрик
@@ -775,6 +800,9 @@ tests/
 uv build --no-sources
 uv run --isolated --no-project --with dist/*.whl tests/smoke_test.py
 uv run --isolated --no-project --with dist/*.tar.gz tests/smoke_test.py
+
+# Нативный GUI-пакет для текущей платформы (результат в dist/):
+uv run --extra gui --with "pyinstaller>=6.16,<7" python packaging/build.py
 ```
 
 `uv build --no-sources` создаёт в `dist/` универсальный pure-Python wheel и source distribution. Smoke-тест
